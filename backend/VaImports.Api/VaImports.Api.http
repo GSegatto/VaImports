@@ -1,0 +1,6 @@
+@VaImports.Api_HostAddress = http://localhost:5230
+
+GET {{VaImports.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
