@@ -12,9 +12,12 @@ public class ItemPedido
     // Produto comprado.
     public int ProdutoId { get; set; }
     public Produto Produto { get; set; } = null!;
+    public int? VarianteProdutoId { get; set; }
+    public VarianteProduto? VarianteProduto { get; set; }
 
     // Dados registrados no momento da compra.
     public string NomeProduto { get; set; } = string.Empty;
+    public string? NomeVariante { get; set; }
     public string? ImagemUrl { get; set; }
 
     // Quantidade e preço praticado na compra.

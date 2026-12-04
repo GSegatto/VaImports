@@ -24,6 +24,8 @@ public class Produto
 
     public bool Ativo { get; set; } = true;
 
+    public bool Destaque { get; set; } = false;
+
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
 
     public DateTime? DataModificacao { get; set; }
@@ -32,4 +34,12 @@ public class Produto
     public int CategoriaId { get; set; }
 
     public Categoria Categoria { get; set; } = null!;
+
+    // Relacionamento com Variantes
+    public ICollection<VarianteProduto> Variantes { get; set; }
+        = new List<VarianteProduto>();
+
+    // Galeria de imagens
+    public ICollection<ImagemProduto> Imagens { get; set; }
+        = new List<ImagemProduto>();
 }

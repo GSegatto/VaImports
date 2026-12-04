@@ -31,6 +31,64 @@ public class PedidoService : IPedidoService
         _context = context;
     }
 
+    public async Task<List<PedidoAdminResponseDto>> ListarTodosParaAdminAsync()
+    {
+        var pedidos = await _context.Pedidos
+            .AsNoTracking()
+            .Include(p => p.Cliente)
+                .ThenInclude(c => c.Usuario)
+            .Include(p => p.Itens)
+            .OrderByDescending(p => p.DataCriacao)
+            .ToListAsync();
+
+        return pedidos.Select(p => new PedidoAdminResponseDto
+        {
+            Id = p.Id,
+            ClienteId = p.ClienteId,
+            NomeCliente = p.Cliente?.Usuario?.Nome ?? "Cliente",
+            EmailCliente = p.Cliente?.Usuario?.Email ?? string.Empty,
+            Status = p.Status.ToString(),
+            Subtotal = p.Subtotal,
+            Desconto = p.Desconto,
+            Frete = p.Frete,
+            Total = p.Total,
+            CodigoCupom = p.CodigoCupom,
+            QuantidadeItens = p.Itens.Sum(i => i.Quantidade),
+            DataCriacao = p.DataCriacao,
+            DataModificacao = p.DataModificacao
+        }).ToList();
+    }
+
+    public async Task<PedidoResponseDto?> AtualizarStatusAsync(
+        int pedidoId,
+        PedidoStatus novoStatus)
+    {
+        var pedido = await _pedidoRepository
+            .ObterPorIdParaAtualizacaoAsync(pedidoId);
+
+        if (pedido is null)
+            return null;
+
+        var transicaoValida = (pedido.Status, novoStatus) switch
+        {
+            (PedidoStatus.Pendente, PedidoStatus.Cancelado) => true,
+            (PedidoStatus.Pago, PedidoStatus.EmSeparacao) => true,
+            (PedidoStatus.EmSeparacao, PedidoStatus.Enviado) => true,
+            (PedidoStatus.Enviado, PedidoStatus.Entregue) => true,
+            _ => false
+        };
+
+        if (!transicaoValida)
+            return null;
+
+        pedido.Status = novoStatus;
+        pedido.DataModificacao = DateTime.UtcNow;
+
+        await _pedidoRepository.SalvarAlteracoesAsync();
+
+        return MapearParaResponse(pedido);
+    }
+
     public async Task<List<PedidoResponseDto>> ListarPorClienteAsync(
         int clienteId)
     {
@@ -49,11 +107,8 @@ public class PedidoService : IPedidoService
         var pedido =
             await _pedidoRepository.ObterPorIdAsync(pedidoId);
 
-        if (pedido is null ||
-            pedido.ClienteId != clienteId)
-        {
+        if (pedido is null || pedido.ClienteId != clienteId)
             return null;
-        }
 
         return MapearParaResponse(pedido);
     }
@@ -65,27 +120,45 @@ public class PedidoService : IPedidoService
         var endereco =
             await _enderecoRepository.ObterPorIdAsync(dto.EnderecoId);
 
-        if (endereco is null ||
-            endereco.ClienteId != clienteId)
-        {
+        if (endereco is null || endereco.ClienteId != clienteId)
             return null;
-        }
 
         var carrinho =
             await _carrinhoRepository.ObterPorClienteIdAsync(clienteId);
 
-        if (carrinho is null ||
-            !carrinho.Itens.Any())
-        {
+        if (carrinho is null || !carrinho.Itens.Any())
             return null;
-        }
 
+        // Valida o produto e a variante escolhida.
         foreach (var item in carrinho.Itens)
         {
-            if (!item.Produto.Ativo ||
-                item.Produto.Estoque < item.Quantidade)
-            {
+            if (!item.Produto.Ativo || item.Quantidade <= 0)
                 return null;
+
+            if (item.VarianteProdutoId.HasValue)
+            {
+                var variante = item.VarianteProduto;
+
+                if (variante is null ||
+                    !variante.Ativo ||
+                    variante.ProdutoId != item.ProdutoId ||
+                    variante.Estoque < item.Quantidade)
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                var possuiVariantesAtivas =
+                    await _context.VariantesProdutos.AnyAsync(v =>
+                        v.ProdutoId == item.ProdutoId &&
+                        v.Ativo);
+
+                if (possuiVariantesAtivas ||
+                    item.Produto.Estoque < item.Quantidade)
+                {
+                    return null;
+                }
             }
         }
 
@@ -96,29 +169,32 @@ public class PedidoService : IPedidoService
         {
             var dataAtual = DateTime.UtcNow;
 
-            var subtotal = carrinho.Itens.Sum(
-                item =>
-                    item.PrecoUnitario *
-                    item.Quantidade);
+            // Atualiza os preços com os valores atuais do banco.
+            foreach (var item in carrinho.Itens)
+            {
+                item.PrecoUnitario = item.VarianteProdutoId.HasValue
+                    ? item.VarianteProduto!.Preco
+                    : item.Produto.Preco;
+            }
 
-            const decimal frete = 0m;
+            var subtotal = carrinho.Itens.Sum(
+                item => item.PrecoUnitario * item.Quantidade);
+
+            var frete = CalcularFrete(endereco.Estado);
 
             Cupom? cupom = null;
             decimal desconto = 0m;
 
             if (!string.IsNullOrWhiteSpace(dto.CodigoCupom))
             {
-                var codigoCupom =
-                    dto.CodigoCupom
-                        .Trim()
-                        .ToUpperInvariant();
+                var codigoCupom = dto.CodigoCupom
+                    .Trim()
+                    .ToUpperInvariant();
 
-                cupom =
-                    await _cupomRepository
-                        .ObterPorCodigoAsync(codigoCupom);
+                cupom = await _cupomRepository
+                    .ObterPorCodigoAsync(codigoCupom);
 
-                if (cupom is null ||
-                    !cupom.Ativo)
+                if (cupom is null || !cupom.Ativo)
                 {
                     await transacao.RollbackAsync();
                     return null;
@@ -132,16 +208,14 @@ public class PedidoService : IPedidoService
                 }
 
                 if (cupom.LimiteUtilizacoes.HasValue &&
-                    cupom.Utilizacoes >=
-                    cupom.LimiteUtilizacoes.Value)
+                    cupom.Utilizacoes >= cupom.LimiteUtilizacoes.Value)
                 {
                     await transacao.RollbackAsync();
                     return null;
                 }
 
                 if (cupom.ValorMinimoPedido.HasValue &&
-                    subtotal <
-                    cupom.ValorMinimoPedido.Value)
+                    subtotal < cupom.ValorMinimoPedido.Value)
                 {
                     await transacao.RollbackAsync();
                     return null;
@@ -150,14 +224,11 @@ public class PedidoService : IPedidoService
                 if (cupom.TipoDesconto == "Percentual")
                 {
                     desconto =
-                        subtotal *
-                        cupom.ValorDesconto /
-                        100m;
+                        subtotal * cupom.ValorDesconto / 100m;
                 }
                 else if (cupom.TipoDesconto == "ValorFixo")
                 {
-                    desconto =
-                        cupom.ValorDesconto;
+                    desconto = cupom.ValorDesconto;
                 }
                 else
                 {
@@ -180,23 +251,70 @@ public class PedidoService : IPedidoService
                 }
             }
 
-            // Baixa condicional do estoque.
-            //
-            // Se outro pedido consumir o estoque
-            // antes desta operação, o método retorna
-            // false e toda a transação será desfeita.
+            // Baixa condicional do estoque da variante ou do produto.
             foreach (var item in carrinho.Itens)
             {
-                var estoqueBaixado =
-                    await _produtoRepository.BaixarEstoqueAsync(
-                        item.ProdutoId,
-                        item.Quantidade);
+                bool estoqueBaixado;
+
+                if (item.VarianteProdutoId.HasValue)
+                {
+                    var varianteId = item.VarianteProdutoId.Value;
+
+                    var linhasAfetadas = await _context.VariantesProdutos
+                        .Where(v =>
+                            v.Id == varianteId &&
+                            v.ProdutoId == item.ProdutoId &&
+                            v.Ativo &&
+                            v.Estoque >= item.Quantidade)
+                        .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(
+                                v => v.Estoque,
+                                v => v.Estoque - item.Quantidade)
+                            .SetProperty(
+                                v => v.DataModificacao,
+                                dataAtual));
+
+                    estoqueBaixado = linhasAfetadas == 1;
+                }
+                else
+                {
+                    estoqueBaixado =
+                        await _produtoRepository.BaixarEstoqueAsync(
+                            item.ProdutoId,
+                            item.Quantidade);
+                }
 
                 if (!estoqueBaixado)
                 {
                     await transacao.RollbackAsync();
                     return null;
                 }
+            }
+
+            // Sincroniza o estoque total dos produtos que tiveram variantes vendidas.
+            var produtosComVariantesVendidas = carrinho.Itens
+                .Where(item => item.VarianteProdutoId.HasValue)
+                .Select(item => item.ProdutoId)
+                .Distinct()
+                .ToList();
+
+            foreach (var produtoId in produtosComVariantesVendidas)
+            {
+                var estoqueTotal = await _context.VariantesProdutos
+                    .Where(v =>
+                        v.ProdutoId == produtoId &&
+                        v.Ativo)
+                    .SumAsync(v => (int?)v.Estoque) ?? 0;
+
+                await _context.Produtos
+                    .Where(p => p.Id == produtoId)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(
+                            p => p.Estoque,
+                            estoqueTotal)
+                        .SetProperty(
+                            p => p.DataModificacao,
+                            dataAtual));
             }
 
             var pedido = new Pedido
@@ -219,26 +337,25 @@ public class PedidoService : IPedidoService
                 Frete = frete,
 
                 Total = Math.Round(
-                    subtotal -
-                    desconto +
-                    frete,
+                    subtotal - desconto + frete,
                     2,
                     MidpointRounding.AwayFromZero),
 
-                Status = "Pendente",
+                Status = PedidoStatus.Pendente,
                 DataCriacao = dataAtual,
 
                 Itens = carrinho.Itens
                     .Select(item => new ItemPedido
                     {
                         ProdutoId = item.ProdutoId,
+                        VarianteProdutoId = item.VarianteProdutoId,
                         NomeProduto = item.Produto.Nome,
+                        NomeVariante = item.VarianteProduto?.Nome,
                         ImagemUrl = item.Produto.ImagemUrl,
                         Quantidade = item.Quantidade,
                         PrecoUnitario = item.PrecoUnitario,
                         Subtotal =
-                            item.PrecoUnitario *
-                            item.Quantidade
+                            item.PrecoUnitario * item.Quantidade
                     })
                     .ToList()
             };
@@ -247,7 +364,6 @@ public class PedidoService : IPedidoService
             carrinho.DataModificacao = dataAtual;
 
             await _pedidoRepository.AdicionarAsync(pedido);
-
             await _pedidoRepository.SalvarAlteracoesAsync();
 
             await transacao.CommitAsync();
@@ -259,6 +375,32 @@ public class PedidoService : IPedidoService
             await transacao.RollbackAsync();
             throw;
         }
+    }
+
+    private static decimal CalcularFrete(string? estado)
+    {
+        var uf = estado?
+            .Trim()
+            .ToUpperInvariant();
+
+        return uf switch
+        {
+            "SP" => 19.90m,
+
+            "RJ" or "MG" or "ES" => 29.90m,
+
+            "PR" or "SC" or "RS" => 34.90m,
+
+            "DF" or "GO" or "MT" or "MS" => 39.90m,
+
+            "BA" or "SE" or "AL" or "PE" or
+            "PB" or "RN" or "CE" or "PI" or "MA" => 49.90m,
+
+            "AC" or "AP" or "AM" or "PA" or
+            "RO" or "RR" or "TO" => 59.90m,
+
+            _ => 59.90m
+        };
     }
 
     private static PedidoResponseDto MapearParaResponse(
@@ -283,6 +425,8 @@ public class PedidoService : IPedidoService
                 {
                     Id = item.Id,
                     ProdutoId = item.ProdutoId,
+                    VarianteProdutoId = item.VarianteProdutoId,
+                    NomeVariante = item.NomeVariante,
                     NomeProduto = item.NomeProduto,
                     ImagemUrl = item.ImagemUrl,
                     Quantidade = item.Quantidade,
@@ -296,7 +440,7 @@ public class PedidoService : IPedidoService
             Frete = pedido.Frete,
             Total = pedido.Total,
 
-            Status = pedido.Status,
+            Status = pedido.Status.ToString(),
             DataCriacao = pedido.DataCriacao,
             DataModificacao = pedido.DataModificacao
         };

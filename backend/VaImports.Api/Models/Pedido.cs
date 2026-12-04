@@ -26,7 +26,7 @@ public class Pedido
     public decimal Frete { get; set; }
     public decimal Total { get; set; }
 
-    public string Status { get; set; } = "Pendente";
+    public PedidoStatus Status { get; set; } = PedidoStatus.Pendente;
 
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
     public DateTime? DataModificacao { get; set; }

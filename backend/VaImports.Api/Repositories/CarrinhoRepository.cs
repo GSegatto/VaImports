@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using VaImports.Api.Data;
 using VaImports.Api.Models;
 
@@ -17,7 +17,9 @@ public class CarrinhoRepository : ICarrinhoRepository
     {
         return await _context.Carrinhos
             .Include(c => c.Itens)
-            .ThenInclude(i => i.Produto)
+                .ThenInclude(i => i.Produto)
+            .Include(c => c.Itens)
+                .ThenInclude(i => i.VarianteProduto)
             .FirstOrDefaultAsync(c => c.ClienteId == clienteId);
     }
 
@@ -25,7 +27,9 @@ public class CarrinhoRepository : ICarrinhoRepository
     {
         return await _context.Carrinhos
             .Include(c => c.Itens)
-            .ThenInclude(i => i.Produto)
+                .ThenInclude(i => i.Produto)
+            .Include(c => c.Itens)
+                .ThenInclude(i => i.VarianteProduto)
             .FirstOrDefaultAsync(c => c.Id == id);
     }
 

@@ -1,5 +1,4 @@
-
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 
 namespace VaImports.Api.DTOs;
 
@@ -34,6 +33,12 @@ public class ProdutoRequestDto
 
     public bool Ativo { get; set; } = true;
 
+    public bool Destaque { get; set; } = false;
+
     [Range(1, int.MaxValue, ErrorMessage = "Selecione uma categoria válida.")]
     public int CategoriaId { get; set; }
+
+    public List<VarianteProdutoDto>? Variantes { get; set; }
+
+    public List<ImagemProdutoDto>? Imagens { get; set; }
 }

@@ -10,5 +10,12 @@ public interface ICarrinhoService
         int clienteId,
         AdicionarItemCarrinhoRequestDto dto);
 
-    Task<bool> RemoverItemAsync(int clienteId, int itemId);
+    Task<CarrinhoResponseDto?> AtualizarQuantidadeAsync(
+        int clienteId,
+        int itemId,
+        int quantidade);
+
+    Task<bool> RemoverItemAsync(
+        int clienteId,
+        int itemId);
 }

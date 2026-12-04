@@ -28,7 +28,7 @@ public class PagamentoService : IPagamentoService
         if (pedido is null || pedido.ClienteId != clienteId)
             return null;
 
-        if (pedido.Status != "Pendente")
+        if (pedido.Status != PedidoStatus.Pendente)
             return null;
 
         var pagamentoExistente = await _pagamentoRepository
@@ -59,7 +59,7 @@ public class PagamentoService : IPagamentoService
             DataCriacao = dataAtual
         };
 
-        pedido.Status = "Pago";
+        pedido.Status = PedidoStatus.Pago;
         pedido.DataModificacao = dataAtual;
 
         await _pagamentoRepository.AdicionarAsync(pagamento);

@@ -11,10 +11,14 @@ namespace VaImports.Api.Controllers;
 public class ProdutosController : ControllerBase
 {
     private readonly IProdutoService _service;
+    private readonly IWebHostEnvironment _environment;
 
-    public ProdutosController(IProdutoService service)
+    public ProdutosController(
+        IProdutoService service,
+        IWebHostEnvironment environment)
     {
         _service = service;
+        _environment = environment;
     }
 
     // CONSULTAS PÚBLICAS
@@ -40,10 +44,7 @@ public class ProdutosController : ControllerBase
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(new
-            {
-                mensagem = ex.Message
-            });
+            return BadRequest(new { mensagem = ex.Message });
         }
     }
 
@@ -67,6 +68,88 @@ public class ProdutosController : ControllerBase
     // OPERAÇÕES EXCLUSIVAS DO ADMINISTRADOR
 
     [Authorize(Roles = "Administrador")]
+    [HttpPost("upload-imagem")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadImagem(
+        [FromForm] IFormFile arquivo)
+    {
+        if (arquivo is null || arquivo.Length == 0)
+        {
+            return BadRequest(new
+            {
+                mensagem = "Selecione uma imagem."
+            });
+        }
+
+        const long tamanhoMaximo = 5 * 1024 * 1024;
+
+        if (arquivo.Length > tamanhoMaximo)
+        {
+            return BadRequest(new
+            {
+                mensagem = "A imagem deve ter no máximo 5 MB."
+            });
+        }
+
+        var tiposPermitidos = new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase)
+        {
+            { ".jpg", "image/jpeg" },
+            { ".jpeg", "image/jpeg" },
+            { ".png", "image/png" },
+            { ".webp", "image/webp" }
+        };
+
+        var extensao = Path.GetExtension(arquivo.FileName);
+
+        if (!tiposPermitidos.TryGetValue(extensao, out var tipoEsperado) ||
+            !string.Equals(
+                arquivo.ContentType,
+                tipoEsperado,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new
+            {
+                mensagem = "Formato inválido. Utilize JPG, PNG ou WEBP."
+            });
+        }
+
+        var pastaImagens = Path.Combine(
+            _environment.WebRootPath ?? Path.Combine(
+                _environment.ContentRootPath,
+                "wwwroot"
+            ),
+            "uploads",
+            "produtos"
+        );
+
+        Directory.CreateDirectory(pastaImagens);
+
+        var nomeArquivo = $"{Guid.NewGuid()}{extensao.ToLowerInvariant()}";
+
+        var caminhoArquivo = Path.Combine(
+            pastaImagens,
+            nomeArquivo
+        );
+
+        await using (var stream = new FileStream(
+            caminhoArquivo,
+            FileMode.CreateNew))
+        {
+            await arquivo.CopyToAsync(stream);
+        }
+
+        var imagemUrl =
+            $"{Request.Scheme}://{Request.Host}/uploads/produtos/{nomeArquivo}";
+
+        return Ok(new
+        {
+            imagemUrl
+        });
+    }
+
+    [Authorize(Roles = "Administrador")]
     [HttpPost]
     public async Task<ActionResult<ProdutoResponseDto>> Criar(
         ProdutoRequestDto dto)
@@ -83,10 +166,7 @@ public class ProdutosController : ControllerBase
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(new
-            {
-                mensagem = ex.Message
-            });
+            return BadRequest(new { mensagem = ex.Message });
         }
     }
 
@@ -112,10 +192,7 @@ public class ProdutosController : ControllerBase
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(new
-            {
-                mensagem = ex.Message
-            });
+            return BadRequest(new { mensagem = ex.Message });
         }
     }
 

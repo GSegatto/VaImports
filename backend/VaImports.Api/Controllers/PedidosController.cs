@@ -1,15 +1,15 @@
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using VaImports.Api.DTOs.Pedidos;
+using VaImports.Api.Models;
 using VaImports.Api.Services;
 
 namespace VaImports.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Cliente")]
+[Authorize]
 public class PedidosController : ControllerBase
 {
     private readonly IPedidoService _pedidoService;
@@ -26,6 +26,7 @@ public class PedidosController : ControllerBase
     // GET: api/Pedidos
     // Lista os pedidos do cliente autenticado.
     [HttpGet]
+    [Authorize(Roles = "Cliente")]
     public async Task<IActionResult> Listar()
     {
         var clienteId = await ObterClienteIdAsync();
@@ -42,9 +43,57 @@ public class PedidosController : ControllerBase
         return Ok(pedidos);
     }
 
+    // GET: api/Pedidos/admin
+    // Lista todos os pedidos para o administrador.
+    [HttpGet("admin")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> ListarParaAdmin()
+    {
+        var pedidos = await _pedidoService.ListarTodosParaAdminAsync();
+
+        return Ok(pedidos);
+    }
+
+    // PUT: api/Pedidos/admin/1/status
+    // Atualiza o status de um pedido.
+    [HttpPut("admin/{id:int}/status")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> AtualizarStatus(
+        int id,
+        [FromBody] AtualizarStatusPedidoRequestDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Status) ||
+            !Enum.TryParse<PedidoStatus>(
+                dto.Status,
+                true,
+                out var novoStatus) ||
+            !Enum.IsDefined(typeof(PedidoStatus), novoStatus))
+        {
+            return BadRequest(new
+            {
+                mensagem = "Status informado inválido."
+            });
+        }
+
+        var pedido = await _pedidoService.AtualizarStatusAsync(
+            id,
+            novoStatus);
+
+        if (pedido == null)
+        {
+            return BadRequest(new
+            {
+                mensagem = "Pedido não encontrado ou transição de status não permitida."
+            });
+        }
+
+        return Ok(pedido);
+    }
+
     // GET: api/Pedidos/1
     // Consulta um pedido específico do cliente.
     [HttpGet("{id:int}")]
+    [Authorize(Roles = "Cliente")]
     public async Task<IActionResult> ObterPorId(int id)
     {
         var clienteId = await ObterClienteIdAsync();
@@ -56,7 +105,8 @@ public class PedidosController : ControllerBase
             });
 
         var pedido = await _pedidoService.ObterPorIdAsync(
-            clienteId.Value, id);
+            clienteId.Value,
+            id);
 
         if (pedido == null)
             return NotFound(new
@@ -70,6 +120,7 @@ public class PedidosController : ControllerBase
     // POST: api/Pedidos
     // Finaliza a compra utilizando o carrinho do cliente.
     [HttpPost]
+    [Authorize(Roles = "Cliente")]
     public async Task<IActionResult> Criar(
         [FromBody] CriarPedidoRequestDto dto)
     {
@@ -82,7 +133,8 @@ public class PedidosController : ControllerBase
             });
 
         var pedido = await _pedidoService.CriarAsync(
-            clienteId.Value, dto);
+            clienteId.Value,
+            dto);
 
         if (pedido == null)
             return BadRequest(new

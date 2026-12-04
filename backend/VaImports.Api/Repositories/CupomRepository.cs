@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using VaImports.Api.Data;
 using VaImports.Api.Models;
@@ -24,7 +25,6 @@ public class CupomRepository : ICupomRepository
     public async Task<Cupom?> ObterPorIdAsync(int id)
     {
         return await _context.Cupons
-            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == id);
     }
 

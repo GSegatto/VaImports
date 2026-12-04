@@ -19,15 +19,76 @@ public class AppDbContext : IdentityDbContext<Usuario>
     public DbSet<Carrinho> Carrinhos { get; set; }
     public DbSet<ItemCarrinho> ItensCarrinho { get; set; }
 
-    // Novas tabelas de pedidos.
     public DbSet<Pedido> Pedidos { get; set; }
     public DbSet<ItemPedido> ItensPedido { get; set; }
     public DbSet<Pagamento> Pagamentos { get; set; }
     public DbSet<Cupom> Cupons { get; set; }
+    public DbSet<VarianteProduto> VariantesProdutos { get; set; }
+    public DbSet<ImagemProduto> ImagensProdutos { get; set; }
+    public DbSet<RefreshToken> RefreshTokens { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.Property(r => r.UsuarioId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(r => r.TokenHash)
+                .HasMaxLength(64)
+                .IsRequired();
+
+            entity.Property(r => r.SubstituidoPorTokenHash)
+                .HasMaxLength(64);
+
+            entity.HasIndex(r => r.TokenHash)
+                .IsUnique();
+
+            entity.HasIndex(r => r.UsuarioId);
+
+            entity.HasIndex(r => r.FamiliaId);
+
+            entity.HasOne(r => r.Usuario)
+                .WithMany()
+                .HasForeignKey(r => r.UsuarioId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Pedido>()
+            .Property(p => p.Status)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<VarianteProduto>()
+            .Property(v => v.Preco)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<VarianteProduto>()
+            .HasIndex(v => new { v.ProdutoId, v.Nome })
+            .IsUnique();
+
+        modelBuilder.Entity<Produto>()
+            .HasMany(p => p.Variantes)
+            .WithOne(v => v.Produto)
+            .HasForeignKey(v => v.ProdutoId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Galeria de imagens do produto.
+        modelBuilder.Entity<ImagemProduto>()
+            .Property(i => i.ImagemUrl)
+            .HasMaxLength(2048)
+            .IsRequired();
+
+        modelBuilder.Entity<ImagemProduto>()
+            .HasIndex(i => new { i.ProdutoId, i.Ordem });
+
+        modelBuilder.Entity<Produto>()
+            .HasMany(p => p.Imagens)
+            .WithOne(i => i.Produto)
+            .HasForeignKey(i => i.ProdutoId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Produto>()
             .Property(p => p.Preco)
@@ -67,50 +128,56 @@ public class AppDbContext : IdentityDbContext<Usuario>
             .HasForeignKey(e => e.ClienteId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Um Cliente possui um Carrinho.
         modelBuilder.Entity<Carrinho>()
             .HasOne(c => c.Cliente)
             .WithOne()
             .HasForeignKey<Carrinho>(c => c.ClienteId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Um Carrinho possui vários ItensCarrinho.
         modelBuilder.Entity<ItemCarrinho>()
             .HasOne(i => i.Carrinho)
             .WithMany(c => c.Itens)
             .HasForeignKey(i => i.CarrinhoId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Um ItemCarrinho pertence a um Produto.
         modelBuilder.Entity<ItemCarrinho>()
             .HasOne(i => i.Produto)
             .WithMany()
             .HasForeignKey(i => i.ProdutoId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ItemCarrinho>()
+            .HasOne(i => i.VarianteProduto)
+            .WithMany()
+            .HasForeignKey(i => i.VarianteProdutoId)
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<ItemCarrinho>()
             .Property(i => i.PrecoUnitario)
             .HasPrecision(18, 2);
 
-        // Um Cliente pode possuir vários Pedidos.
         modelBuilder.Entity<Pedido>()
             .HasOne(p => p.Cliente)
             .WithMany()
             .HasForeignKey(p => p.ClienteId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Um Pedido possui vários ItensPedido.
         modelBuilder.Entity<ItemPedido>()
             .HasOne(i => i.Pedido)
             .WithMany(p => p.Itens)
             .HasForeignKey(i => i.PedidoId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Um ItemPedido pertence a um Produto.
         modelBuilder.Entity<ItemPedido>()
             .HasOne(i => i.Produto)
             .WithMany()
             .HasForeignKey(i => i.ProdutoId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ItemPedido>()
+            .HasOne(i => i.VarianteProduto)
+            .WithMany()
+            .HasForeignKey(i => i.VarianteProdutoId)
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Pagamento>()
@@ -123,7 +190,6 @@ public class AppDbContext : IdentityDbContext<Usuario>
             .Property(p => p.Valor)
             .HasPrecision(18, 2);
 
-        // Precisão dos valores monetários.
         modelBuilder.Entity<Pedido>()
             .Property(p => p.Subtotal)
             .HasPrecision(18, 2);

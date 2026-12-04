@@ -74,6 +74,49 @@ public class CarrinhoController : ControllerBase
         return Ok(carrinho);
     }
 
+    // PUT: api/Carrinho/itens/{itemId}
+    [HttpPut("itens/{itemId:int}")]
+    public async Task<IActionResult> AtualizarQuantidade(
+        int itemId,
+        [FromBody] AtualizarQuantidadeCarrinhoRequestDto dto)
+    {
+        var clienteId = await ObterClienteIdAsync();
+
+        if (clienteId == null)
+        {
+            return Unauthorized(new
+            {
+                mensagem = "Usuário não está vinculado a um cliente."
+            });
+        }
+
+        if (dto.Quantidade <= 0)
+        {
+            return BadRequest(new
+            {
+                mensagem = "A quantidade deve ser maior que zero."
+            });
+        }
+
+        var carrinho =
+            await _carrinhoService.AtualizarQuantidadeAsync(
+                clienteId.Value,
+                itemId,
+                dto.Quantidade);
+
+        if (carrinho == null)
+        {
+            return BadRequest(new
+            {
+                mensagem =
+                    "Não foi possível atualizar a quantidade. " +
+                    "Verifique se o item existe e se há estoque suficiente."
+            });
+        }
+
+        return Ok(carrinho);
+    }
+
     // DELETE: api/Carrinho/itens/{itemId}
     [HttpDelete("itens/{itemId:int}")]
     public async Task<IActionResult> RemoverItem(int itemId)

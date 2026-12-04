@@ -1,4 +1,4 @@
-﻿# Visual Studio
+# Visual Studio
 .vs/
 *.user
 *.suo
@@ -27,3 +27,8 @@ Thumbs.db
 
 # Configurações locais do ASP.NET Core
 appsettings.*.json
+
+# Arquivos de backup locais
+*.backup*
+/cls
+frontend/src/views/AdminProdutosView.antes-correcao.vue

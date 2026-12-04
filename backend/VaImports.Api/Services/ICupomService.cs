@@ -13,4 +13,8 @@ public interface ICupomService
     Task<bool> AtualizarAsync(int id, CriarCupomRequestDto dto);
 
     Task<bool> AlterarStatusAsync(int id, bool ativo);
+
+    Task<ValidarCupomResponseDto> ValidarParaClienteAsync(
+        int clienteId,
+        string codigo);
 }

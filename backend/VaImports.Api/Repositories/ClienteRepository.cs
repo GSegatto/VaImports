@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using VaImports.Api.Data;
 using VaImports.Api.Models;
@@ -17,22 +18,24 @@ public class ClienteRepository : IClienteRepository
     {
         return await _context.Clientes
             .AsNoTracking()
+            .Where(c => c.Ativo)
+            .Include(c => c.Enderecos)
+            .OrderBy(c => c.Nome)
             .ToListAsync();
     }
 
     public async Task<Cliente?> ObterPorIdAsync(int id)
     {
         return await _context.Clientes
-            .AsNoTracking()
+            .Include(c => c.Enderecos)
             .FirstOrDefaultAsync(c => c.Id == id);
     }
 
-    public async Task<Cliente?> ObterPorUsuarioIdAsync(
-        string usuarioId)
+    public async Task<Cliente?> ObterPorUsuarioIdAsync(string usuarioId)
     {
         return await _context.Clientes
             .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.UsuarioId == usuarioId);
+            .FirstOrDefaultAsync(c => c.UsuarioId == usuarioId && c.Ativo);
     }
 
     public async Task<bool> ExisteEmailAsync(
@@ -43,9 +46,9 @@ public class ClienteRepository : IClienteRepository
 
         return await _context.Clientes
             .AnyAsync(c =>
+                c.Ativo &&
                 c.Email.Trim().ToLower() == emailNormalizado &&
-                (!ignorarId.HasValue ||
-                 c.Id != ignorarId.Value));
+                (!ignorarId.HasValue || c.Id != ignorarId.Value));
     }
 
     public async Task<Cliente> AdicionarAsync(Cliente cliente)
@@ -64,7 +67,9 @@ public class ClienteRepository : IClienteRepository
 
     public async Task RemoverAsync(Cliente cliente)
     {
-        _context.Clientes.Remove(cliente);
+        cliente.Ativo = false;
+        cliente.DataModificacao = DateTime.UtcNow;
+
         await _context.SaveChangesAsync();
     }
 }

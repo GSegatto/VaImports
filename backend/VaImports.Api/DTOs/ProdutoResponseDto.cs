@@ -1,5 +1,4 @@
-
-namespace VaImports.Api.DTOs;
+﻿namespace VaImports.Api.DTOs;
 
 public class ProdutoResponseDto
 {
@@ -25,6 +24,8 @@ public class ProdutoResponseDto
 
     public bool Ativo { get; set; }
 
+    public bool Destaque { get; set; }
+
     public DateTime DataCriacao { get; set; }
 
     public DateTime? DataModificacao { get; set; }
@@ -32,4 +33,8 @@ public class ProdutoResponseDto
     public int CategoriaId { get; set; }
 
     public string CategoriaNome { get; set; } = string.Empty;
+
+    public List<VarianteProdutoDto> Variantes { get; set; } = new();
+
+    public List<ImagemProdutoDto> Imagens { get; set; } = new();
 }

@@ -6,6 +6,10 @@ public class ItemCarrinhoResponseDto
 
     public int ProdutoId { get; set; }
 
+    public int? VarianteProdutoId { get; set; }
+
+    public string? NomeVariante { get; set; }
+
     public string NomeProduto { get; set; } = string.Empty;
 
     public string? ImagemUrl { get; set; }

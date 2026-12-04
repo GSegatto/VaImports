@@ -1,4 +1,3 @@
-
 using VaImports.Api.DTOs;
 using VaImports.Api.Models;
 using VaImports.Api.Repositories;
@@ -36,18 +35,18 @@ public class ClienteService : IClienteService
     }
 
     public async Task<ClienteResponseDto?> ObterPorUsuarioIdAsync(
-    string usuarioId)
-{
-    var cliente =
-        await _repository.ObterPorUsuarioIdAsync(usuarioId);
-
-    if (cliente is null)
+        string usuarioId)
     {
-        return null;
-    }
+        var cliente =
+            await _repository.ObterPorUsuarioIdAsync(usuarioId);
 
-    return MapearParaResponse(cliente);
-}
+        if (cliente is null)
+        {
+            return null;
+        }
+
+        return MapearParaResponse(cliente);
+    }
 
     public async Task<ClienteResponseDto> CriarAsync(
         ClienteRequestDto dto)
@@ -57,7 +56,7 @@ public class ClienteService : IClienteService
         if (emailExiste)
         {
             throw new ArgumentException(
-                "Já existe um cliente cadastrado com esse e-mail.");
+                "Ja existe um cliente cadastrado com esse e-mail.");
         }
 
         var cliente = new Cliente
@@ -92,7 +91,7 @@ public class ClienteService : IClienteService
         if (emailExiste)
         {
             throw new ArgumentException(
-                "Já existe outro cliente cadastrado com esse e-mail.");
+                "Ja existe outro cliente cadastrado com esse e-mail.");
         }
 
         cliente.Nome = dto.Nome.Trim();
@@ -129,7 +128,25 @@ public class ClienteService : IClienteService
             Email = cliente.Email,
             Telefone = cliente.Telefone,
             DataCriacao = cliente.DataCriacao,
-            DataModificacao = cliente.DataModificacao
+            DataModificacao = cliente.DataModificacao,
+
+            Enderecos = cliente.Enderecos
+                .Select(e => new EnderecoResponseDto
+                {
+                    Id = e.Id,
+                    Cep = e.Cep,
+                    Estado = e.Estado,
+                    Cidade = e.Cidade,
+                    Bairro = e.Bairro,
+                    Rua = e.Rua,
+                    Numero = e.Numero,
+                    Complemento = e.Complemento,
+                    Principal = e.Principal,
+                    DataCriacao = e.DataCriacao,
+                    DataModificacao = e.DataModificacao,
+                    ClienteId = e.ClienteId
+                })
+                .ToList()
         };
     }
 }

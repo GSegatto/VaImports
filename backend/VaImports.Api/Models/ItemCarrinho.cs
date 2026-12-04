@@ -9,6 +9,8 @@ public class ItemCarrinho
 
     public int ProdutoId { get; set; }
     public Produto Produto { get; set; } = null!;
+    public int? VarianteProdutoId { get; set; }
+    public VarianteProduto? VarianteProduto { get; set; }
 
     public int Quantidade { get; set; }
 

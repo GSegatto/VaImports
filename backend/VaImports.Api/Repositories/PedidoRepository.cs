@@ -1,4 +1,3 @@
-
 using Microsoft.EntityFrameworkCore;
 using VaImports.Api.Data;
 using VaImports.Api.Models;
@@ -19,8 +18,19 @@ public class PedidoRepository : IPedidoRepository
         return await _context.Pedidos
             .AsNoTracking()
             .Include(p => p.Itens)
-            .ThenInclude(i => i.Produto)
+                .ThenInclude(i => i.Produto)
             .Where(p => p.ClienteId == clienteId)
+            .OrderByDescending(p => p.DataCriacao)
+            .ToListAsync();
+    }
+
+    public async Task<List<Pedido>> ListarTodosAsync()
+    {
+        return await _context.Pedidos
+            .AsNoTracking()
+            .Include(p => p.Cliente)
+                .ThenInclude(c => c.Usuario)
+            .Include(p => p.Itens)
             .OrderByDescending(p => p.DataCriacao)
             .ToListAsync();
     }
@@ -30,7 +40,14 @@ public class PedidoRepository : IPedidoRepository
         return await _context.Pedidos
             .AsNoTracking()
             .Include(p => p.Itens)
-            .ThenInclude(i => i.Produto)
+                .ThenInclude(i => i.Produto)
+            .FirstOrDefaultAsync(p => p.Id == pedidoId);
+    }
+
+    public async Task<Pedido?> ObterPorIdParaAtualizacaoAsync(int pedidoId)
+    {
+        return await _context.Pedidos
+            .Include(p => p.Itens)
             .FirstOrDefaultAsync(p => p.Id == pedidoId);
     }
 
@@ -43,10 +60,4 @@ public class PedidoRepository : IPedidoRepository
     {
         await _context.SaveChangesAsync();
     }
-
-    public async Task<Pedido?> ObterPorIdParaAtualizacaoAsync(int pedidoId)
-{
-    return await _context.Pedidos
-        .FirstOrDefaultAsync(p => p.Id == pedidoId);
-}
 }

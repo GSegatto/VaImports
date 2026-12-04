@@ -214,6 +214,9 @@ namespace VaImports.Api.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("DataCriacao")
                         .HasColumnType("datetime2");
 
@@ -352,6 +355,35 @@ namespace VaImports.Api.Migrations
                     b.ToTable("Enderecos");
                 });
 
+            modelBuilder.Entity("VaImports.Api.Models.ImagemProduto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ImagemUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProdutoId", "Ordem");
+
+                    b.ToTable("ImagensProdutos");
+                });
+
             modelBuilder.Entity("VaImports.Api.Models.ItemCarrinho", b =>
                 {
                     b.Property<int>("Id")
@@ -379,11 +411,16 @@ namespace VaImports.Api.Migrations
                     b.Property<int>("Quantidade")
                         .HasColumnType("int");
 
+                    b.Property<int?>("VarianteProdutoId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CarrinhoId");
 
                     b.HasIndex("ProdutoId");
+
+                    b.HasIndex("VarianteProdutoId");
 
                     b.ToTable("ItensCarrinho");
                 });
@@ -403,6 +440,9 @@ namespace VaImports.Api.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("NomeVariante")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("PedidoId")
                         .HasColumnType("int");
 
@@ -420,11 +460,16 @@ namespace VaImports.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("VarianteProdutoId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PedidoId");
 
                     b.HasIndex("ProdutoId");
+
+                    b.HasIndex("VarianteProdutoId");
 
                     b.ToTable("ItensPedido");
                 });
@@ -580,6 +625,9 @@ namespace VaImports.Api.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("Destaque")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Estoque")
                         .HasColumnType("int");
 
@@ -607,6 +655,52 @@ namespace VaImports.Api.Migrations
                     b.HasIndex("CategoriaId");
 
                     b.ToTable("Produtos");
+                });
+
+            modelBuilder.Entity("VaImports.Api.Models.RefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiraEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("FamiliaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("RevogadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubstituidoPorTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamiliaId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("RefreshTokens");
                 });
 
             modelBuilder.Entity("VaImports.Api.Models.Usuario", b =>
@@ -682,6 +776,45 @@ namespace VaImports.Api.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("VaImports.Api.Models.VarianteProduto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DataModificacao")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Estoque")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("Preco")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProdutoId", "Nome")
+                        .IsUnique();
+
+                    b.ToTable("VariantesProdutos");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -767,6 +900,17 @@ namespace VaImports.Api.Migrations
                     b.Navigation("Cliente");
                 });
 
+            modelBuilder.Entity("VaImports.Api.Models.ImagemProduto", b =>
+                {
+                    b.HasOne("VaImports.Api.Models.Produto", "Produto")
+                        .WithMany("Imagens")
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Produto");
+                });
+
             modelBuilder.Entity("VaImports.Api.Models.ItemCarrinho", b =>
                 {
                     b.HasOne("VaImports.Api.Models.Carrinho", "Carrinho")
@@ -781,9 +925,16 @@ namespace VaImports.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("VaImports.Api.Models.VarianteProduto", "VarianteProduto")
+                        .WithMany()
+                        .HasForeignKey("VarianteProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Carrinho");
 
                     b.Navigation("Produto");
+
+                    b.Navigation("VarianteProduto");
                 });
 
             modelBuilder.Entity("VaImports.Api.Models.ItemPedido", b =>
@@ -800,9 +951,16 @@ namespace VaImports.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("VaImports.Api.Models.VarianteProduto", "VarianteProduto")
+                        .WithMany()
+                        .HasForeignKey("VarianteProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Pedido");
 
                     b.Navigation("Produto");
+
+                    b.Navigation("VarianteProduto");
                 });
 
             modelBuilder.Entity("VaImports.Api.Models.Pagamento", b =>
@@ -845,6 +1003,28 @@ namespace VaImports.Api.Migrations
                     b.Navigation("Categoria");
                 });
 
+            modelBuilder.Entity("VaImports.Api.Models.RefreshToken", b =>
+                {
+                    b.HasOne("VaImports.Api.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("VaImports.Api.Models.VarianteProduto", b =>
+                {
+                    b.HasOne("VaImports.Api.Models.Produto", "Produto")
+                        .WithMany("Variantes")
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Produto");
+                });
+
             modelBuilder.Entity("VaImports.Api.Models.Carrinho", b =>
                 {
                     b.Navigation("Itens");
@@ -863,6 +1043,13 @@ namespace VaImports.Api.Migrations
             modelBuilder.Entity("VaImports.Api.Models.Pedido", b =>
                 {
                     b.Navigation("Itens");
+                });
+
+            modelBuilder.Entity("VaImports.Api.Models.Produto", b =>
+                {
+                    b.Navigation("Imagens");
+
+                    b.Navigation("Variantes");
                 });
 #pragma warning restore 612, 618
         }

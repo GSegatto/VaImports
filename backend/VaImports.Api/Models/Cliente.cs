@@ -10,6 +10,8 @@ public class Cliente
 
     public string Telefone { get; set; } = string.Empty;
 
+    public bool Ativo { get; set; } = true;
+
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
 
     public DateTime? DataModificacao { get; set; }

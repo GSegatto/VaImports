@@ -12,7 +12,8 @@ public class CuponsController : ControllerBase
 {
     private readonly ICupomService _cupomService;
 
-    public CuponsController(ICupomService cupomService)
+    public CuponsController(
+        ICupomService cupomService)
     {
         _cupomService = cupomService;
     }
@@ -20,18 +21,26 @@ public class CuponsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Listar()
     {
-        var cupons = await _cupomService.ListarAsync();
+        var cupons =
+            await _cupomService.ListarAsync();
 
         return Ok(cupons);
     }
 
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> ObterPorId(int id)
+    public async Task<IActionResult> ObterPorId(
+        int id)
     {
-        var cupom = await _cupomService.ObterPorIdAsync(id);
+        var cupom =
+            await _cupomService.ObterPorIdAsync(id);
 
         if (cupom is null)
-            return NotFound(new { mensagem = "Cupom não encontrado." });
+        {
+            return NotFound(new
+            {
+                mensagem = "Cupom não encontrado."
+            });
+        }
 
         return Ok(cupom);
     }
@@ -42,7 +51,8 @@ public class CuponsController : ControllerBase
     {
         try
         {
-            var cupom = await _cupomService.CriarAsync(dto);
+            var cupom =
+                await _cupomService.CriarAsync(dto);
 
             return CreatedAtAction(
                 nameof(ObterPorId),
@@ -51,7 +61,10 @@ public class CuponsController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { mensagem = ex.Message });
+            return BadRequest(new
+            {
+                mensagem = ex.Message
+            });
         }
     }
 
@@ -62,16 +75,27 @@ public class CuponsController : ControllerBase
     {
         try
         {
-            var atualizado = await _cupomService.AtualizarAsync(id, dto);
+            var atualizado =
+                await _cupomService.AtualizarAsync(
+                    id,
+                    dto);
 
             if (!atualizado)
-                return NotFound(new { mensagem = "Cupom não encontrado." });
+            {
+                return NotFound(new
+                {
+                    mensagem = "Cupom não encontrado."
+                });
+            }
 
             return NoContent();
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { mensagem = ex.Message });
+            return BadRequest(new
+            {
+                mensagem = ex.Message
+            });
         }
     }
 
@@ -80,10 +104,18 @@ public class CuponsController : ControllerBase
         int id,
         [FromQuery] bool ativo)
     {
-        var atualizado = await _cupomService.AlterarStatusAsync(id, ativo);
+        var atualizado =
+            await _cupomService.AlterarStatusAsync(
+                id,
+                ativo);
 
         if (!atualizado)
-            return NotFound(new { mensagem = "Cupom não encontrado." });
+        {
+            return NotFound(new
+            {
+                mensagem = "Cupom não encontrado."
+            });
+        }
 
         return NoContent();
     }

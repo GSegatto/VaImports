@@ -18,6 +18,8 @@ public class ProdutoRepository : IProdutoRepository
         return await _context.Produtos
             .AsNoTracking()
             .Include(p => p.Categoria)
+            .Include(p => p.Variantes)
+            .Include(p => p.Imagens)
             .ToListAsync();
     }
 
@@ -30,6 +32,8 @@ public class ProdutoRepository : IProdutoRepository
         var query = _context.Produtos
             .AsNoTracking()
             .Include(p => p.Categoria)
+            .Include(p => p.Variantes)
+            .Include(p => p.Imagens)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(nome))
@@ -45,14 +49,26 @@ public class ProdutoRepository : IProdutoRepository
 
         if (precoMinimo.HasValue)
         {
-            query = query.Where(
-                p => p.Preco >= precoMinimo.Value);
+            query = query.Where(p =>
+                (
+                    p.Variantes.Any(v => v.Ativo)
+                        ? p.Variantes
+                            .Where(v => v.Ativo)
+                            .Min(v => (decimal?)v.Preco)
+                        : p.Preco
+                ) >= precoMinimo.Value);
         }
 
         if (precoMaximo.HasValue)
         {
-            query = query.Where(
-                p => p.Preco <= precoMaximo.Value);
+            query = query.Where(p =>
+                (
+                    p.Variantes.Any(v => v.Ativo)
+                        ? p.Variantes
+                            .Where(v => v.Ativo)
+                            .Min(v => (decimal?)v.Preco)
+                        : p.Preco
+                ) <= precoMaximo.Value);
         }
 
         return await query.ToListAsync();
@@ -61,8 +77,9 @@ public class ProdutoRepository : IProdutoRepository
     public async Task<Produto?> ObterPorIdAsync(int id)
     {
         return await _context.Produtos
-            .AsNoTracking()
             .Include(p => p.Categoria)
+            .Include(p => p.Variantes)
+            .Include(p => p.Imagens)
             .FirstOrDefaultAsync(p => p.Id == id);
     }
 
@@ -89,7 +106,6 @@ public class ProdutoRepository : IProdutoRepository
 
     public async Task AtualizarAsync(Produto produto)
     {
-        _context.Produtos.Update(produto);
         await _context.SaveChangesAsync();
     }
 
@@ -122,3 +138,4 @@ public class ProdutoRepository : IProdutoRepository
         return linhasAfetadas == 1;
     }
 }
+
