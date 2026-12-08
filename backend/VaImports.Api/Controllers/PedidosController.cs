@@ -149,6 +149,42 @@ public class PedidosController : ControllerBase
     }
 
     // Obtém o cliente relacionado ao usuário autenticado.
+    // DELETE: api/Pedidos/1
+    // Permite ao cliente cancelar somente seus proprios pedidos pendentes.
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Cliente")]
+    public async Task<IActionResult> Cancelar(int id)
+    {
+        var clienteId = await ObterClienteIdAsync();
+
+        if (clienteId == null)
+            return Unauthorized(new
+            {
+                mensagem = "Usuario nao esta vinculado a um cliente."
+            });
+
+        var pedidoExistente = await _pedidoService.ObterPorIdAsync(
+            clienteId.Value,
+            id);
+
+        if (pedidoExistente == null)
+            return NotFound(new
+            {
+                mensagem = "Pedido nao encontrado."
+            });
+
+        var pedidoCancelado = await _pedidoService.AtualizarStatusAsync(
+            id,
+            PedidoStatus.Cancelado);
+
+        if (pedidoCancelado == null)
+            return Conflict(new
+            {
+                mensagem = "Este pedido nao pode mais ser cancelado. Apenas pedidos pendentes podem ser cancelados."
+            });
+
+        return Ok(pedidoCancelado);
+    }
     private async Task<int?> ObterClienteIdAsync()
     {
         var usuarioId = User.FindFirstValue(

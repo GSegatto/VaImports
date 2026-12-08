@@ -378,10 +378,7 @@ async function salvarEndereco() {
   }
 
   if (sucessoOperacao) {
-    if (
-      enderecoIdSalvo !== null &&
-      formulario.value.principal
-    ) {
+    if (enderecoIdSalvo !== null) {
       selecionarEndereco(
         enderecoIdSalvo
       )

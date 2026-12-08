@@ -546,7 +546,13 @@ namespace VaImports.Api.Migrations
                     b.Property<int?>("CupomId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("CupomUtilizado")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DataExpiracao")
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("DataModificacao")
@@ -559,6 +565,9 @@ namespace VaImports.Api.Migrations
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("EstoqueBaixado")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("Frete")
                         .HasPrecision(18, 2)

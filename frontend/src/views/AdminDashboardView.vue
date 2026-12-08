@@ -7,12 +7,18 @@ import {
   LinearScale,
   PointElement,
   LineElement,
+  BarElement,
+  ArcElement,
   Tooltip,
   Legend,
   Filler,
 } from 'chart.js'
 
-import { Line as LineChart } from 'vue-chartjs'
+import {
+  Line as LineChart,
+  Bar as BarChart,
+  Pie as PieChart,
+} from 'vue-chartjs'
 
 import AppHeader from '../components/AppHeader.vue'
 import { useModalStore } from '../stores/modalStore'
@@ -27,6 +33,8 @@ ChartJS.register(
   LinearScale,
   PointElement,
   LineElement,
+  BarElement,
+  ArcElement,
   Tooltip,
   Legend,
   Filler,
@@ -37,7 +45,6 @@ const pedidos = ref<PedidoAdmin[]>([])
 const carregando = ref(true)
 const filtroStatus = ref('Todos')
 const periodoGrafico = ref<'hoje' | '7dias' | '30dias' | 'todo'>('7dias')
-const periodoPedidos = ref<'6meses' | '12meses' | 'todo'>('6meses')
 const atualizandoId = ref<number | null>(null)
 
 const statusDisponiveis = [
@@ -111,13 +118,6 @@ const resumoStatus = computed(() =>
     })),
 )
 
-const maiorQuantidadeStatus = computed(() =>
-  Math.max(
-    1,
-    ...resumoStatus.value.map(item => item.quantidade),
-  ),
-)
-
 const faturamentoPorDia = computed(() => {
   const mapa = new Map<string, number>()
 
@@ -185,26 +185,18 @@ const faturamentoPeriodo = computed(() =>
     0,
   ),
 )
-const dataInicialPedidos = computed(() => {
-  if (periodoPedidos.value === 'todo') {
-    return ''
-  }
-
-  const partes = new Intl.DateTimeFormat('en-CA', {
+const pedidosPorDia = computed(() => {
+  const partesHoje = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',
     year: 'numeric',
     month: '2-digit',
+    day: '2-digit',
   }).formatToParts(new Date())
 
-  const ano = Number(partes.find(p => p.type === 'year')?.value)
-  const mes = Number(partes.find(p => p.type === 'month')?.value)
-  const mesesAnteriores = periodoPedidos.value === '6meses' ? 5 : 11
+  const ano = Number(partesHoje.find(p => p.type === 'year')?.value)
+  const mes = Number(partesHoje.find(p => p.type === 'month')?.value)
+  const dia = Number(partesHoje.find(p => p.type === 'day')?.value)
 
-  const dataInicial = new Date(Date.UTC(ano, mes - 1 - mesesAnteriores, 1))
-
-  return `${dataInicial.getUTCFullYear()}-${String(dataInicial.getUTCMonth() + 1).padStart(2, '0')}`
-})
-const pedidosPorMes = computed(() => {
   const mapa = new Map<string, number>()
 
   pedidos.value.forEach(pedido => {
@@ -214,52 +206,60 @@ const pedidosPorMes = computed(() => {
       timeZone: 'America/Sao_Paulo',
       year: 'numeric',
       month: '2-digit',
+      day: '2-digit',
     }).formatToParts(data)
 
-    const ano = partes.find(p => p.type === 'year')?.value
-    const mes = partes.find(p => p.type === 'month')?.value
-    const chave = `${ano}-${mes}`
+    const anoPedido = partes.find(p => p.type === 'year')?.value
+    const mesPedido = partes.find(p => p.type === 'month')?.value
+    const diaPedido = partes.find(p => p.type === 'day')?.value
+    const chave = `${anoPedido}-${mesPedido}-${diaPedido}`
 
     mapa.set(chave, (mapa.get(chave) ?? 0) + 1)
   })
 
-  return [...mapa.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .filter(([mes]) =>
-      periodoPedidos.value === 'todo' || mes >= dataInicialPedidos.value,
-    )
-    .map(([mes, quantidade]) => ({
-      mes: new Date(`${mes}-01T12:00:00Z`).toLocaleDateString('pt-BR', {
-        month: 'short',
-        year: 'numeric',
+  return Array.from({ length: 7 }, (_, indice) => {
+    const data = new Date(Date.UTC(ano, mes - 1, dia - 6 + indice))
+    const chave = [
+      data.getUTCFullYear(),
+      String(data.getUTCMonth() + 1).padStart(2, '0'),
+      String(data.getUTCDate()).padStart(2, '0'),
+    ].join('-')
+
+    return {
+      dia: data.toLocaleDateString('pt-BR', {
         timeZone: 'UTC',
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
       }),
-      quantidade,
-    }))
+      quantidade: mapa.get(chave) ?? 0,
+    }
+  })
 })
 
 const totalPedidosPeriodo = computed(() =>
-  pedidosPorMes.value.reduce(
+  pedidosPorDia.value.reduce(
     (total, item) => total + item.quantidade,
     0,
   ),
 )
-const dadosPedidosPorMes = computed(() => ({
-  labels: pedidosPorMes.value.map(item => item.mes),
+
+const dadosPedidosPorDia = computed(() => ({
+  labels: pedidosPorDia.value.map(item => item.dia),
   datasets: [
     {
       label: 'Pedidos',
-      data: pedidosPorMes.value.map(item => item.quantidade),
-      fill: true,
-      tension: 0.35,
-      borderWidth: 2,
-      pointRadius: 4,
-      pointHoverRadius: 6,
+      data: pedidosPorDia.value.map(item => item.quantidade),
+      backgroundColor: '#045322',
+      hoverBackgroundColor: '#087a35',
+      borderRadius: 7,
+      borderSkipped: false,
+      maxBarThickness: 52,
     },
   ],
 }))
 
-const opcoesPedidosPorMes = {
+const opcoesPedidosPorDia = {
   responsive: true,
   maintainAspectRatio: false,
 
@@ -393,6 +393,62 @@ const proximoStatus = (status: string): string | null => {
   return fluxo[status] ?? null
 }
 
+const dadosPedidosPorStatus = computed(() => ({
+  labels: resumoStatus.value.map(item => nomeStatus(item.nome)),
+  datasets: [
+    {
+      data: resumoStatus.value.map(item => item.quantidade),
+      backgroundColor: [
+        '#eab54b',
+        '#65b981',
+        '#6ca6e8',
+        '#9b83db',
+        '#2f9d70',
+        '#d96a6a',
+      ],
+      borderColor: '#ffffff',
+      borderWidth: 3,
+      hoverOffset: 8,
+    },
+  ],
+}))
+
+const opcoesPedidosPorStatus = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: {
+      position: 'bottom' as const,
+      labels: {
+        usePointStyle: true,
+        pointStyle: 'circle',
+        padding: 18,
+        boxWidth: 9,
+        boxHeight: 9,
+        color: '#555d55',
+        font: {
+          size: 11,
+        },
+      },
+    },
+    tooltip: {
+      callbacks: {
+        label: (context: any) => {
+          const total = resumoStatus.value.reduce(
+            (soma, item) => soma + item.quantidade,
+            0,
+          )
+          const quantidade = Number(context.raw)
+          const percentual = total > 0
+            ? ((quantidade / total) * 100).toFixed(1)
+            : '0.0'
+
+          return ` ${quantidade} pedidos (${percentual}%)`
+        },
+      },
+    },
+  },
+}
 const carregarPedidos = async () => {
   carregando.value = true
 
@@ -591,21 +647,11 @@ onMounted(carregarPedidos)
         <section class="chart-panel panel">
           <div class="panel-heading">
             <div>
-              <h2>Pedidos por mês</h2>
-              <p>Volume de pedidos recebidos ao longo do tempo</p>
+              <h2>Pedidos por dia</h2>
+              <p>Volume de pedidos recebidos nos últimos 7 dias</p>
             </div>
 
             <div class="chart-controls">
-              <select
-                v-model="periodoPedidos"
-                class="chart-period-select"
-                aria-label="Período dos pedidos"
-              >
-                <option value="6meses">Últimos 6 meses</option>
-                <option value="12meses">Últimos 12 meses</option>
-                <option value="todo">Todo o período</option>
-              </select>
-
               <span class="chart-total">
                 {{ totalPedidosPeriodo }} pedidos
               </span>
@@ -613,12 +659,12 @@ onMounted(carregarPedidos)
           </div>
 
           <div
-            v-if="pedidosPorMes.length"
+            v-if="pedidosPorDia.length"
             class="chart-wrapper"
           >
-            <LineChart
-              :data="dadosPedidosPorMes"
-              :options="opcoesPedidosPorMes"
+            <BarChart
+              :data="dadosPedidosPorDia"
+              :options="opcoesPedidosPorDia"
             />
           </div>
 
@@ -642,34 +688,23 @@ onMounted(carregarPedidos)
               </div>
             </div>
 
-            <div class="status-list">
+            <div
+              v-if="resumoStatus.some(item => item.quantidade > 0)"
+              class="status-pie-wrapper"
+            >
+              <PieChart
+                :data="dadosPedidosPorStatus"
+                :options="opcoesPedidosPorStatus"
+              />
+            </div>
 
-              <div
-                v-for="item in resumoStatus"
-                :key="item.nome"
-                class="status-row"
-              >
-                <div class="status-row-top">
-                  <span>
-                    {{ nomeStatus(item.nome) }}
-                  </span>
-
-                  <strong>
-                    {{ item.quantidade }}
-                  </strong>
-                </div>
-
-                <div class="status-bar">
-                  <div
-                    class="status-bar-fill"
-                    :class="classeStatus(item.nome)"
-                    :style="{
-                      width: `${(item.quantidade / maiorQuantidadeStatus) * 100}%`,
-                    }"
-                  ></div>
-                </div>
-              </div>
-
+            <div
+              v-else
+              class="chart-empty status-pie-empty"
+            >
+              <i class="bi bi-pie-chart"></i>
+              <strong>Ainda não há pedidos registrados.</strong>
+              <span>Os dados aparecerão quando existirem pedidos.</span>
             </div>
 
           </div>
@@ -1096,42 +1131,16 @@ onMounted(carregarPedidos)
   padding: 22px;
 }
 
-.status-list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  margin-top: 22px;
+.status-pie-wrapper {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  height: 290px;
+  margin: 18px auto 0;
 }
 
-.status-row-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 7px;
-  color: #555d55;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.status-row-top strong {
-  color: #202520;
-}
-
-.status-bar {
-  height: 7px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: #edf0ed;
-}
-
-.status-bar-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: #045322;
-}
-
-.status-bar-fill.status-cancelado {
-  background: #b94a48;
+.status-pie-empty {
+  height: 290px;
 }
 
 .operation-value {

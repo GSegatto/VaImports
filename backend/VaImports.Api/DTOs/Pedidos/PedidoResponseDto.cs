@@ -26,4 +26,6 @@ public class PedidoResponseDto
 
     public DateTime DataCriacao { get; set; }
     public DateTime? DataModificacao { get; set; }
+
+    public DateTime? DataExpiracao { get; set; }
 }

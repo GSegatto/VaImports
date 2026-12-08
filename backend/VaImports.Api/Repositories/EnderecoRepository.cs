@@ -26,7 +26,6 @@ public class EnderecoRepository : IEnderecoRepository
     public async Task<Endereco?> ObterPorIdAsync(int id)
     {
         return await _context.Enderecos
-            .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == id);
     }
 

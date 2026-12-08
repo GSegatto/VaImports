@@ -11,6 +11,7 @@ export interface Pagamento {
   valor: number
   status: string
   codigoTransacao: string | null
+  pixCopiaECola: string | null
   dataCriacao: string
   dataModificacao: string | null
 }
@@ -37,7 +38,18 @@ const obterPorPedidoId = async (
   return resposta.data
 }
 
+const simularConfirmacao = async (
+  pedidoId: number
+): Promise<Pagamento> => {
+  const resposta = await api.post<Pagamento>(
+    `/Pagamentos/${pedidoId}/simular-confirmacao`
+  )
+
+  return resposta.data
+}
+
 export default {
   criar,
   obterPorPedidoId,
+  simularConfirmacao,
 }

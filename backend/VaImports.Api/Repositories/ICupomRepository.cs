@@ -15,4 +15,6 @@ public interface ICupomRepository
     Task SalvarAlteracoesAsync();
 
     Task<bool> RegistrarUtilizacaoAsync(int cupomId);
+
+    Task<bool> LiberarUtilizacaoAsync(int cupomId);
 }

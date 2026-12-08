@@ -5,6 +5,7 @@ import {
   ref,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import QRCode from 'qrcode'
 
 import AppHeader from '../components/AppHeader.vue'
 
@@ -13,6 +14,7 @@ import pedidoService, {
 } from '../services/pedidoService'
 
 import { useModalStore } from '../stores/modalStore'
+import { useCarrinhoStore } from '../stores/carrinhoStore'
 
 import pagamentoService, {
   type Pagamento,
@@ -21,44 +23,58 @@ import pagamentoService, {
 const route = useRoute()
 const router = useRouter()
 const modalStore = useModalStore()
+const carrinhoStore = useCarrinhoStore()
 
 const pedido = ref<Pedido | null>(null)
 const pagamento = ref<Pagamento | null>(null)
 
 const carregando = ref(true)
+const confirmandoPagamento = ref(false)
+const cancelandoPedido = ref(false)
+const restaurandoCarrinho = ref(false)
+const qrCodeDataUrl = ref('')
+const mensagemPagamento = ref('')
+
+const pagamentoAprovado = computed(
+  () => pagamento.value?.status?.toLowerCase() === 'aprovado'
+)
+
+const pagamentoCancelado = computed(
+  () =>
+    pagamento.value?.status?.toLowerCase() === 'cancelado' ||
+    pedido.value?.status?.toLowerCase() === 'cancelado'
+)
+
+const pedidoPendente = computed(
+  () =>
+    pedido.value?.status?.toLowerCase() === 'pendente' &&
+    !pagamentoAprovado.value &&
+    !pagamentoCancelado.value
+)
 
 const pedidoId = computed(() => {
-  const valor = Number(
-    route.query.pedidoId
-  )
+  const valor = Number(route.query.pedidoId)
 
-  return Number.isInteger(valor) &&
-    valor > 0
+  return Number.isInteger(valor) && valor > 0
     ? valor
     : null
 })
 
 function formatarMoeda(valor: number) {
-  return valor.toLocaleString(
-    'pt-BR',
-    {
-      style: 'currency',
-      currency: 'BRL',
-    }
-  )
+  return valor.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  })
 }
 
 function formatarData(data: string) {
-  return new Date(data).toLocaleDateString(
-    'pt-BR',
-    {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }
-  )
+  return new Date(data).toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 function voltarParaInicio() {
@@ -73,8 +89,149 @@ function irParaCatalogo() {
   router.push('/catalogo')
 }
 
+async function cancelarPedido() {
+  const id = pedidoId.value
+
+  if (!id || !pedidoPendente.value || cancelandoPedido.value) return
+
+  const confirmado = await modalStore.confirmar(
+    'Deseja realmente cancelar este pedido? Essa ação não poderá ser desfeita.',
+    'Cancelar pedido',
+    'Sim, cancelar'
+  )
+
+  if (!confirmado) return
+
+  cancelandoPedido.value = true
+
+  try {
+    await pedidoService.cancelar(id)
+
+    const [pedidoAtualizado, pagamentoAtualizado] =
+      await Promise.all([
+        pedidoService.obterPorId(id),
+        pagamentoService.obterPorPedidoId(id),
+      ])
+
+    pedido.value = pedidoAtualizado
+    pagamento.value = pagamentoAtualizado
+    qrCodeDataUrl.value = ''
+
+    mensagemPagamento.value =
+      'Pedido cancelado conforme sua solicitação. Nenhum pagamento foi aprovado.'
+  } catch (error: any) {
+    console.error('Erro ao cancelar pedido:', error)
+
+    modalStore.alerta(
+      error?.response?.data?.mensagem ||
+        'Não foi possível cancelar o pedido. Atualize a página e tente novamente.',
+      'erro',
+      'Erro ao cancelar pedido'
+    )
+  } finally {
+    cancelandoPedido.value = false
+  }
+}
+
+async function restaurarCarrinho() {
+  if (!pedido.value || restaurandoCarrinho.value) return
+
+  restaurandoCarrinho.value = true
+
+  try {
+    const quantidade = await carrinhoStore.restaurarItensPedido(
+      pedido.value.itens.map(item => ({
+        produtoId: item.produtoId,
+        varianteProdutoId: item.varianteProdutoId ?? null,
+        quantidade: item.quantidade,
+      }))
+    )
+
+    router.push('/carrinho')
+
+    modalStore.alerta(
+      quantidade > 0
+        ? `${quantidade} unidade(s) foram adicionadas ao seu carrinho, respeitando o estoque disponível.`
+        : 'Nenhum item pôde ser restaurado. Os produtos podem estar sem estoque ou indisponíveis.',
+      quantidade > 0 ? 'sucesso' : 'aviso',
+      'Carrinho atualizado'
+    )
+  } catch (error) {
+    console.error('Erro ao restaurar itens do pedido:', error)
+
+    modalStore.alerta(
+      'Não foi possível restaurar os produtos no carrinho. Tente novamente.',
+      'erro',
+      'Erro ao restaurar carrinho'
+    )
+  } finally {
+    restaurandoCarrinho.value = false
+  }
+}
+
+async function copiarPix() {
+  const codigo = pagamento.value?.pixCopiaECola
+
+  if (!codigo) return
+
+  try {
+    await navigator.clipboard.writeText(codigo)
+    mensagemPagamento.value = 'Código demonstrativo copiado.'
+  } catch (error) {
+    console.error('Erro ao copiar código Pix:', error)
+
+    modalStore.alerta(
+      'Não foi possível copiar o código. Tente novamente.',
+      'erro',
+      'Erro ao copiar'
+    )
+  }
+}
+
+async function simularConfirmacao() {
+  const id = pedidoId.value
+
+  if (!id || !pagamento.value || confirmandoPagamento.value) return
+
+  confirmandoPagamento.value = true
+  mensagemPagamento.value = ''
+
+  try {
+    const pagamentoAtualizado =
+      await pagamentoService.simularConfirmacao(id)
+
+    const pedidoAtualizado =
+      await pedidoService.obterPorId(id)
+
+    pagamento.value = pagamentoAtualizado
+    pedido.value = pedidoAtualizado
+
+    if (pagamentoAtualizado.status.toLowerCase() === 'cancelado') {
+      mensagemPagamento.value =
+        'O estoque mudou enquanto seu pedido aguardava pagamento. Por segurança, o pedido foi cancelado e o pagamento não foi aprovado. Nenhuma unidade foi descontada do estoque.'
+      qrCodeDataUrl.value = ''
+    } else {
+      mensagemPagamento.value =
+        'Simulação concluída. O pagamento e o pedido foram atualizados.'
+    }
+  } catch (error: any) {
+    console.error('Erro ao simular confirmação do Pix:', error)
+
+    modalStore.alerta(
+      error?.response?.data?.mensagem ||
+        'Não foi possível concluir a simulação. Verifique se a API está em execução no ambiente de desenvolvimento.',
+      'erro',
+      'Erro na simulação'
+    )
+  } finally {
+    confirmandoPagamento.value = false
+  }
+}
+
 onMounted(async () => {
-  if (!pedidoId.value) {
+  const id = pedidoId.value
+
+  if (!id) {
     carregando.value = false
 
     modalStore.alerta(
@@ -84,28 +241,36 @@ onMounted(async () => {
     )
 
     router.push('/')
-
     return
   }
 
   try {
     const [pedidoResultado, pagamentoResultado] =
       await Promise.all([
-        pedidoService.obterPorId(
-          pedidoId.value
-        ),
-        pagamentoService.obterPorPedidoId(
-          pedidoId.value
-        ),
+        pedidoService.obterPorId(id),
+        pagamentoService.obterPorPedidoId(id),
       ])
 
     pedido.value = pedidoResultado
     pagamento.value = pagamentoResultado
+
+    if (
+      pagamentoResultado.pixCopiaECola &&
+      pagamentoResultado.status.toLowerCase() !== 'aprovado' &&
+      pagamentoResultado.status.toLowerCase() !== 'cancelado' &&
+      pedidoResultado.status.toLowerCase() !== 'cancelado'
+    ) {
+      qrCodeDataUrl.value = await QRCode.toDataURL(
+        pagamentoResultado.pixCopiaECola,
+        {
+          width: 260,
+          margin: 2,
+          errorCorrectionLevel: 'M',
+        }
+      )
+    }
   } catch (error: any) {
-    console.error(
-      'Erro ao carregar pedido confirmado:',
-      error
-    )
+    console.error('Erro ao carregar pedido confirmado:', error)
 
     modalStore.alerta(
       error?.response?.data?.mensagem ||
@@ -154,31 +319,26 @@ onMounted(async () => {
         <section
           class="rounded-3xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm sm:px-10"
         >
-          <div
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100"
-          >
-            <i
-              class="bi bi-check-lg text-4xl text-[#045322]"
-            ></i>
-          </div>
-
           <p
             class="mt-6 text-sm font-semibold uppercase tracking-[0.18em] text-[#045322]"
           >
-            Compra realizada
+            {{ pagamentoAprovado ? 'Simulação concluída' : pagamentoCancelado ? 'Pedido cancelado' : 'Pix gerado' }}
           </p>
 
           <h1
             class="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl"
           >
-            Pedido confirmado!
+            {{ pagamentoAprovado ? 'Pedido confirmado!' : pagamentoCancelado ? 'Não foi possível concluir o pedido' : 'Aguardando pagamento' }}
           </h1>
 
           <p
             class="mx-auto mt-4 max-w-2xl text-sm leading-6 text-slate-600"
           >
-            Obrigado pela sua compra na VaImports.
-            Seu pagamento foi aprovado e seu pedido já foi registrado.
+            {{ pagamentoAprovado
+              ? 'A simulação foi concluída e o pedido está marcado como pago.'
+              : pagamentoCancelado
+                ? 'Este pedido foi cancelado ou o prazo para pagamento expirou. Nenhum pagamento foi aprovado.'
+                : 'Seu pedido foi registrado.' }}
           </p>
 
           <div
@@ -197,7 +357,8 @@ onMounted(async () => {
             </span>
 
             <span
-              class="rounded-full bg-green-100 px-4 py-2 text-sm font-semibold text-green-800"
+              :class="pagamentoAprovado ? 'bg-green-100 text-green-800' : pagamentoCancelado ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'"
+              class="rounded-full px-4 py-2 text-sm font-semibold"
             >
               {{ pagamento.status }}
             </span>
@@ -263,6 +424,13 @@ onMounted(async () => {
                     >
                       {{ item.nomeProduto }}
                     </h3>
+
+                    <p
+                      v-if="item.nomeVariante"
+                      class="mt-1 text-sm text-slate-500"
+                    >
+                      {{ item.nomeVariante }}
+                    </p>
 
                     <p
                       class="mt-1 text-sm text-slate-500"
@@ -349,7 +517,77 @@ onMounted(async () => {
                 </div>
               </div>
             </div>
+            <!-- Pix demonstrativo -->
+            <div
+              v-if="!pagamentoAprovado && !pagamentoCancelado && pagamento.pixCopiaECola"
+              class="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm"
+            >
+              <div class="flex items-center gap-3">
+                <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100">
+                  <i class="bi bi-qr-code text-xl text-amber-800"></i>
+                </div>
+                <div>
+                  <h2 class="font-bold text-slate-900">Pix demonstrativo</h2>
+                  <p class="text-sm text-slate-500">QR Code para teste da interface</p>
+                </div>
+              </div>
 
+              <div class="mt-6 flex justify-center">
+                <div class="rounded-2xl border border-slate-200 bg-white p-3">
+                  <img
+                    v-if="qrCodeDataUrl"
+                    :src="qrCodeDataUrl"
+                    alt="QR Code Pix demonstrativo"
+                    class="h-64 w-64"
+                  />
+                </div>
+              </div>
+
+              <p class="mt-4 text-center text-sm text-slate-600">
+                Código Pix Copia e Cola
+              </p>
+
+              <div class="mt-2 rounded-xl bg-slate-50 p-3">
+                <p class="break-all font-mono text-xs leading-5 text-slate-700">
+                  {{ pagamento.pixCopiaECola }}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                @click="copiarPix"
+              >
+                <i class="bi bi-clipboard"></i>
+                Copiar código demonstrativo
+              </button>
+
+              <p class="mt-4 rounded-xl bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+                Atenção: este QR Code e o código Copia e Cola são fictícios.
+                Não representam uma cobrança Pix real e não podem ser pagos
+                por aplicativos bancários.
+              </p>
+
+              <button
+                type="button"
+                class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#045322] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#03421b] disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="confirmandoPagamento"
+                @click="simularConfirmacao"
+              >
+                <i v-if="confirmandoPagamento" class="bi bi-arrow-repeat animate-spin"></i>
+                <i v-else class="bi bi-check-circle"></i>
+                {{ confirmandoPagamento ? 'Confirmando...' : 'Simular pagamento' }}
+              </button>
+            </div>
+
+            <p
+              v-if="mensagemPagamento"
+              :class="pagamentoCancelado
+                ? 'rounded-xl bg-red-50 p-4 text-sm leading-5 text-red-800'
+                : 'rounded-xl bg-green-50 p-4 text-sm leading-5 text-green-800'"
+            >
+              {{ mensagemPagamento }}
+            </p>
             <!-- Pagamento -->
             <div
               class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -363,7 +601,7 @@ onMounted(async () => {
               <h2
                 class="mt-1 text-lg font-bold text-slate-900"
               >
-                Pagamento aprovado
+                {{ pagamentoAprovado ? 'Pagamento aprovado (simulação)' : pagamentoCancelado ? 'Pagamento cancelado' : 'Pagamento pendente' }}
               </h2>
 
               <div
@@ -395,7 +633,7 @@ onMounted(async () => {
                   </p>
 
                   <p
-                    class="mt-1 font-semibold text-green-700"
+                    :class="pagamentoAprovado ? 'text-green-700' : pagamentoCancelado ? 'text-red-700' : 'text-amber-700'" class="mt-1 font-semibold"
                   >
                     {{ pagamento.status }}
                   </p>
@@ -426,7 +664,7 @@ onMounted(async () => {
                   <p
                     class="text-xs text-slate-500"
                   >
-                    Data do pagamento
+                    Data de criação do pagamento
                   </p>
 
                   <p
@@ -510,7 +748,7 @@ onMounted(async () => {
                     <span
                       class="font-semibold text-slate-900"
                     >
-                      Total pago
+                      {{ pagamentoAprovado ? 'Total (simulação concluída)' : 'Total do pedido' }}
                     </span>
 
                     <span
@@ -527,22 +765,48 @@ onMounted(async () => {
               </div>
 
               <div
-                class="mt-6 rounded-xl bg-green-50 p-4"
+                :class="pagamentoCancelado ? 'mt-6 rounded-xl bg-red-50 p-4' : 'mt-6 rounded-xl bg-green-50 p-4'"
               >
-                <div
-                  class="flex gap-3"
-                >
+                <div class="flex gap-3">
                   <i
-                    class="bi bi-shield-check mt-0.5 text-lg text-[#045322]"
+                    :class="pagamentoCancelado ? 'bi bi-exclamation-circle mt-0.5 text-lg text-red-700' : 'bi bi-shield-check mt-0.5 text-lg text-[#045322]'"
                   ></i>
 
                   <p
-                    class="text-xs leading-5 text-green-900"
+                    :class="pagamentoCancelado ? 'text-xs leading-5 text-red-900' : 'text-xs leading-5 text-green-900'"
                   >
-                    Seu pagamento foi aprovado e seu pedido está confirmado.
+                    {{ pagamentoAprovado
+                      ? 'A confirmação acima foi realizada em modo de simulação.'
+                      : pagamentoCancelado
+                        ? 'O pedido está cancelado. Nenhum pagamento foi aprovado.'
+                        : 'O pedido está registrado, mas ainda aguarda a confirmação simulada do pagamento.' }}
                   </p>
                 </div>
               </div>
+
+              <button
+                v-if="pedidoPendente"
+                type="button"
+                class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-5 py-3.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="cancelandoPedido"
+                @click="cancelarPedido"
+              >
+                <i v-if="cancelandoPedido" class="bi bi-arrow-repeat animate-spin"></i>
+                <i v-else class="bi bi-x-circle"></i>
+                {{ cancelandoPedido ? 'Cancelando...' : 'Cancelar pedido' }}
+              </button>
+
+              <button
+                v-if="pagamentoCancelado"
+                type="button"
+                class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#045322] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#03421b] disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="restaurandoCarrinho"
+                @click="restaurarCarrinho"
+              >
+                <i v-if="restaurandoCarrinho" class="bi bi-arrow-repeat animate-spin"></i>
+                <i v-else class="bi bi-cart-plus"></i>
+                {{ restaurandoCarrinho ? 'Restaurando...' : 'Revisar carrinho' }}
+              </button>
 
               <button
                 type="button"

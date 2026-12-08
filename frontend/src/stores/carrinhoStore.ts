@@ -495,6 +495,96 @@ export const useCarrinhoStore = defineStore(
       }
     }
 
+    async function restaurarItensPedido(
+      itensPedido: Array<{
+        produtoId: number
+        varianteProdutoId: number | null
+        quantidade: number
+      }>
+    ) {
+      await carregarCarrinho()
+
+      let quantidadeRestaurada = 0
+
+      for (const itemPedido of itensPedido) {
+        try {
+          const produto = await produtoService.obterPorId(
+            itemPedido.produtoId
+          )
+
+          if (!produto.ativo) {
+            continue
+          }
+
+          const variantesAtivas =
+            (produto.variantes ?? []).filter(
+              variante => variante.ativo
+            )
+
+          let estoqueDisponivel = produto.estoque
+
+          if (variantesAtivas.length > 0) {
+            if (itemPedido.varianteProdutoId === null) {
+              continue
+            }
+
+            const variante = variantesAtivas.find(
+              item => item.id === itemPedido.varianteProdutoId
+            )
+
+            if (!variante) {
+              continue
+            }
+
+            estoqueDisponivel = variante.estoque
+          } else if (itemPedido.varianteProdutoId !== null) {
+            continue
+          }
+
+          const itemExistente = carrinho.value?.itens.find(
+            item =>
+              item.produtoId === itemPedido.produtoId &&
+              (item.varianteProdutoId ?? null) ===
+                itemPedido.varianteProdutoId
+          )
+
+          const quantidadeExistente =
+            itemExistente?.quantidade ?? 0
+
+          const quantidadeDisponivel = Math.max(
+            0,
+            estoqueDisponivel - quantidadeExistente
+          )
+
+          const quantidadeAdicionar = Math.min(
+            itemPedido.quantidade,
+            quantidadeDisponivel
+          )
+
+          if (quantidadeAdicionar <= 0) {
+            continue
+          }
+
+          const adicionado = await adicionarAoCarrinho(
+            itemPedido.produtoId,
+            quantidadeAdicionar,
+            itemPedido.varianteProdutoId
+          )
+
+          if (adicionado) {
+            quantidadeRestaurada += quantidadeAdicionar
+          }
+        } catch (error) {
+          console.error(
+            'Erro ao restaurar item do pedido no carrinho:',
+            itemPedido.produtoId,
+            error
+          )
+        }
+      }
+
+      return quantidadeRestaurada
+    }
     function limparCarrinhoVisitante() {
       localStorage.removeItem(
         CHAVE_CARRINHO_VISITANTE
@@ -517,6 +607,7 @@ export const useCarrinhoStore = defineStore(
       carregando,
       erro,
       carregarCarrinho,
+      restaurarItensPedido,
       adicionarAoCarrinho,
       atualizarQuantidade,
       removerDoCarrinho,

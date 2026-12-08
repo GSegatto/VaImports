@@ -30,7 +30,7 @@ const modalStore = useModalStore()
 
 const pedido = ref<Pedido | null>(null)
 
-const metodoPagamento = ref<'Pix' | 'Cartao'>('Pix')
+const metodoPagamento = ref<'Pix'>('Pix')
 const codigoCupom = ref('')
 
 const cupomAplicado = ref<ValidarCupomResponse | null>(null)
@@ -300,26 +300,12 @@ async function finalizarPagamento() {
   processando.value = true
 
   try {
-    const pagamento =
-      await pagamentoService.criar(
-        pedido.value.id,
-        {
-          metodo: metodoPagamento.value,
-        }
-      )
-
-    if (
-      pagamento.status.toLowerCase() !==
-      'aprovado'
-    ) {
-      modalStore.alerta(
-        'O pagamento não foi aprovado.',
-        'erro',
-        'Pagamento não aprovado'
-      )
-
-      return
-    }
+    await pagamentoService.criar(
+      pedido.value.id,
+      {
+        metodo: 'Pix',
+      }
+    )
 
     localStorage.setItem(
       'vaimports_ultimo_pedido',
@@ -330,24 +316,23 @@ async function finalizarPagamento() {
       'vaimports_endereco_checkout'
     )
 
-    router.push({
+    await router.push({
       path: '/pedido-confirmado',
       query: {
-        pedidoId:
-          pedido.value.id.toString(),
+        pedidoId: pedido.value.id.toString(),
       },
     })
   } catch (error: any) {
     console.error(
-      'Erro ao processar pagamento:',
+      'Erro ao gerar pagamento Pix:',
       error
     )
 
     modalStore.alerta(
       error?.response?.data?.mensagem ||
-        'Não foi possível processar o pagamento. Tente novamente.',
+        'Não foi possível gerar o Pix. Tente novamente.',
       'erro',
-      'Erro ao processar pagamento'
+      'Erro ao gerar Pix'
     )
   } finally {
     processando.value = false
@@ -433,12 +418,6 @@ onMounted(async () => {
           <i class="bi bi-arrow-left"></i>
           Voltar para endereço
         </button>
-
-        <p
-          class="text-sm font-semibold uppercase tracking-[0.18em] text-[#045322]"
-        >
-          Finalização da compra
-        </p>
 
         <h1
           class="mt-2 text-3xl font-bold tracking-tight text-slate-900"
@@ -836,50 +815,26 @@ onMounted(async () => {
                 </p>
               </button>
 
-              <button
-                type="button"
-                class="rounded-2xl border p-5 text-left transition"
-                :class="
-                  metodoPagamento === 'Cartao'
-                    ? 'border-[#045322] bg-[#045322]/5 ring-2 ring-[#045322]/20'
-                    : 'border-slate-200 hover:border-slate-300'
-                "
-                :disabled="processando"
-                @click="
-                  metodoPagamento = 'Cartao'
-                "
-              >
-                <div
-                  class="flex items-center justify-between"
-                >
-                  <div
-                    class="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100"
-                  >
-                    <i
-                      class="bi bi-credit-card text-xl text-slate-700"
-                    ></i>
-                  </div>
+              <div
+  class="cursor-not-allowed rounded-2xl border border-slate-200 bg-slate-50 p-5 opacity-70"
+  aria-disabled="true"
+>
+  <div
+    class="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-200"
+  >
+    <i
+      class="bi bi-credit-card text-xl text-slate-500"
+    ></i>
+  </div>
 
-                  <i
-                    v-if="
-                      metodoPagamento === 'Cartao'
-                    "
-                    class="bi bi-check-circle-fill text-xl text-[#045322]"
-                  ></i>
-                </div>
+  <h3 class="mt-4 font-bold text-slate-700">
+    Cartão
+  </h3>
 
-                <h3
-                  class="mt-4 font-bold text-slate-900"
-                >
-                  Cartão
-                </h3>
-
-                <p
-                  class="mt-1 text-sm text-slate-500"
-                >
-                  Pagamento com cartão.
-                </p>
-              </button>
+  <p class="mt-1 text-sm text-slate-500">
+    Indisponível nesta versão.
+  </p>
+</div>
             </div>
 
           </div>
@@ -989,7 +944,7 @@ onMounted(async () => {
             <p
               class="mt-4 text-center text-xs leading-5 text-slate-500"
             >
-              Ao finalizar, seu pedido será registrado e o pagamento será processado.
+              Ao continuar, será gerado um QR Code demonstrativo para a simulação do pagamento Pix.
             </p>
           </div>
         </aside>

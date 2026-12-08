@@ -12,7 +12,6 @@ public class PedidoService : IPedidoService
     private readonly ICarrinhoRepository _carrinhoRepository;
     private readonly IEnderecoRepository _enderecoRepository;
     private readonly ICupomRepository _cupomRepository;
-    private readonly IProdutoRepository _produtoRepository;
     private readonly AppDbContext _context;
 
     public PedidoService(
@@ -20,14 +19,12 @@ public class PedidoService : IPedidoService
         ICarrinhoRepository carrinhoRepository,
         IEnderecoRepository enderecoRepository,
         ICupomRepository cupomRepository,
-        IProdutoRepository produtoRepository,
         AppDbContext context)
     {
         _pedidoRepository = pedidoRepository;
         _carrinhoRepository = carrinhoRepository;
         _enderecoRepository = enderecoRepository;
         _cupomRepository = cupomRepository;
-        _produtoRepository = produtoRepository;
         _context = context;
     }
 
@@ -63,32 +60,153 @@ public class PedidoService : IPedidoService
         int pedidoId,
         PedidoStatus novoStatus)
     {
-        var pedido = await _pedidoRepository
-            .ObterPorIdParaAtualizacaoAsync(pedidoId);
+        await using var transacao =
+            await _context.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable);
 
-        if (pedido is null)
-            return null;
-
-        var transicaoValida = (pedido.Status, novoStatus) switch
+        try
         {
-            (PedidoStatus.Pendente, PedidoStatus.Cancelado) => true,
-            (PedidoStatus.Pago, PedidoStatus.EmSeparacao) => true,
-            (PedidoStatus.EmSeparacao, PedidoStatus.Enviado) => true,
-            (PedidoStatus.Enviado, PedidoStatus.Entregue) => true,
-            _ => false
-        };
+            var pedido = await _pedidoRepository
+                .ObterPorIdParaAtualizacaoAsync(pedidoId);
 
-        if (!transicaoValida)
-            return null;
+            if (pedido is null)
+            {
+                await transacao.RollbackAsync();
+                return null;
+            }
 
-        pedido.Status = novoStatus;
-        pedido.DataModificacao = DateTime.UtcNow;
+            var transicaoValida = (pedido.Status, novoStatus) switch
+            {
+                (PedidoStatus.Pendente, PedidoStatus.Cancelado) => true,
+                (PedidoStatus.Pago, PedidoStatus.EmSeparacao) => true,
+                (PedidoStatus.EmSeparacao, PedidoStatus.Enviado) => true,
+                (PedidoStatus.Enviado, PedidoStatus.Entregue) => true,
+                _ => false
+            };
 
-        await _pedidoRepository.SalvarAlteracoesAsync();
+            if (!transicaoValida)
+            {
+                await transacao.RollbackAsync();
+                return null;
+            }
 
-        return MapearParaResponse(pedido);
+            if (pedido.Status == PedidoStatus.Pendente &&
+                novoStatus == PedidoStatus.Cancelado)
+            {
+                if (pedido.EstoqueBaixado)
+                {
+                    foreach (var item in pedido.Itens)
+                    {
+                        if (item.Quantidade <= 0)
+                            throw new InvalidOperationException(
+                                $"Quantidade inválida no item do pedido {pedido.Id}.");
+
+                        if (item.VarianteProdutoId.HasValue)
+                        {
+                            var linhas = await _context.VariantesProdutos
+                                .Where(v =>
+                                    v.Id == item.VarianteProdutoId.Value &&
+                                    v.ProdutoId == item.ProdutoId)
+                                .ExecuteUpdateAsync(setters =>
+                                    setters
+                                        .SetProperty(
+                                            v => v.Estoque,
+                                            v => v.Estoque + item.Quantidade)
+                                        .SetProperty(
+                                            v => v.DataModificacao,
+                                            DateTime.UtcNow));
+
+                            if (linhas != 1)
+                                throw new InvalidOperationException(
+                                    $"Não foi possível devolver o estoque da variante {item.VarianteProdutoId}.");
+                        }
+                        else
+                        {
+                            var linhas = await _context.Produtos
+                                .Where(p => p.Id == item.ProdutoId)
+                                .ExecuteUpdateAsync(setters =>
+                                    setters
+                                        .SetProperty(
+                                            p => p.Estoque,
+                                            p => p.Estoque + item.Quantidade)
+                                        .SetProperty(
+                                            p => p.DataModificacao,
+                                            DateTime.UtcNow));
+
+                            if (linhas != 1)
+                                throw new InvalidOperationException(
+                                    $"Não foi possível devolver o estoque do produto {item.ProdutoId}.");
+                        }
+                    }
+
+                    var produtosComVariantes = pedido.Itens
+                        .Where(i => i.VarianteProdutoId.HasValue)
+                        .Select(i => i.ProdutoId)
+                        .Distinct()
+                        .ToList();
+
+                    foreach (var produtoId in produtosComVariantes)
+                    {
+                        var estoqueTotal = await _context.VariantesProdutos
+                            .Where(v =>
+                                v.ProdutoId == produtoId &&
+                                v.Ativo)
+                            .SumAsync(v => (int?)v.Estoque) ?? 0;
+
+                        var linhas = await _context.Produtos
+                            .Where(p => p.Id == produtoId)
+                            .ExecuteUpdateAsync(setters =>
+                                setters
+                                    .SetProperty(p => p.Estoque, estoqueTotal)
+                                    .SetProperty(
+                                        p => p.DataModificacao,
+                                        DateTime.UtcNow));
+
+                        if (linhas != 1)
+                            throw new InvalidOperationException(
+                                $"Não foi possível sincronizar o estoque do produto {produtoId}.");
+                    }
+
+                    pedido.EstoqueBaixado = false;
+                }
+
+                if (pedido.CupomUtilizado && pedido.CupomId.HasValue)
+                {
+                    var liberado = await _cupomRepository
+                        .LiberarUtilizacaoAsync(pedido.CupomId.Value);
+
+                    if (!liberado)
+                        throw new InvalidOperationException(
+                            $"Não foi possível liberar o cupom do pedido {pedido.Id}.");
+
+                    pedido.CupomUtilizado = false;
+                }
+
+                var pagamento = await _context.Pagamentos
+                    .FirstOrDefaultAsync(p => p.PedidoId == pedido.Id);
+
+                if (pagamento is not null &&
+                    pagamento.Status == "Pendente")
+                {
+                    pagamento.Status = "Cancelado";
+                    pagamento.DataModificacao = DateTime.UtcNow;
+                }
+            }
+
+            pedido.Status = novoStatus;
+            pedido.DataModificacao = DateTime.UtcNow;
+
+            await _pedidoRepository.SalvarAlteracoesAsync();
+            await transacao.CommitAsync();
+
+            return MapearParaResponse(pedido);
+        }
+        catch
+        {
+            await transacao.RollbackAsync();
+            throw;
+        }
     }
-
     public async Task<List<PedidoResponseDto>> ListarPorClienteAsync(
         int clienteId)
     {
@@ -241,80 +359,7 @@ public class PedidoService : IPedidoService
                     2,
                     MidpointRounding.AwayFromZero);
 
-                var cupomUtilizado =
-                    await _cupomRepository.RegistrarUtilizacaoAsync(cupom.Id);
 
-                if (!cupomUtilizado)
-                {
-                    await transacao.RollbackAsync();
-                    return null;
-                }
-            }
-
-            // Baixa condicional do estoque da variante ou do produto.
-            foreach (var item in carrinho.Itens)
-            {
-                bool estoqueBaixado;
-
-                if (item.VarianteProdutoId.HasValue)
-                {
-                    var varianteId = item.VarianteProdutoId.Value;
-
-                    var linhasAfetadas = await _context.VariantesProdutos
-                        .Where(v =>
-                            v.Id == varianteId &&
-                            v.ProdutoId == item.ProdutoId &&
-                            v.Ativo &&
-                            v.Estoque >= item.Quantidade)
-                        .ExecuteUpdateAsync(setters => setters
-                            .SetProperty(
-                                v => v.Estoque,
-                                v => v.Estoque - item.Quantidade)
-                            .SetProperty(
-                                v => v.DataModificacao,
-                                dataAtual));
-
-                    estoqueBaixado = linhasAfetadas == 1;
-                }
-                else
-                {
-                    estoqueBaixado =
-                        await _produtoRepository.BaixarEstoqueAsync(
-                            item.ProdutoId,
-                            item.Quantidade);
-                }
-
-                if (!estoqueBaixado)
-                {
-                    await transacao.RollbackAsync();
-                    return null;
-                }
-            }
-
-            // Sincroniza o estoque total dos produtos que tiveram variantes vendidas.
-            var produtosComVariantesVendidas = carrinho.Itens
-                .Where(item => item.VarianteProdutoId.HasValue)
-                .Select(item => item.ProdutoId)
-                .Distinct()
-                .ToList();
-
-            foreach (var produtoId in produtosComVariantesVendidas)
-            {
-                var estoqueTotal = await _context.VariantesProdutos
-                    .Where(v =>
-                        v.ProdutoId == produtoId &&
-                        v.Ativo)
-                    .SumAsync(v => (int?)v.Estoque) ?? 0;
-
-                await _context.Produtos
-                    .Where(p => p.Id == produtoId)
-                    .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(
-                            p => p.Estoque,
-                            estoqueTotal)
-                        .SetProperty(
-                            p => p.DataModificacao,
-                            dataAtual));
             }
 
             var pedido = new Pedido
@@ -343,6 +388,9 @@ public class PedidoService : IPedidoService
 
                 Status = PedidoStatus.Pendente,
                 DataCriacao = dataAtual,
+                DataExpiracao = dataAtual.AddMinutes(20),
+                EstoqueBaixado = false,
+                CupomUtilizado = false,
 
                 Itens = carrinho.Itens
                     .Select(item => new ItemPedido
@@ -442,7 +490,8 @@ public class PedidoService : IPedidoService
 
             Status = pedido.Status.ToString(),
             DataCriacao = pedido.DataCriacao,
-            DataModificacao = pedido.DataModificacao
+            DataModificacao = pedido.DataModificacao,
+            DataExpiracao = pedido.DataExpiracao
         };
     }
 }

@@ -12,4 +12,8 @@ public interface IPagamentoService
     Task<PagamentoResponseDto?> ObterPorPedidoIdAsync(
         int clienteId,
         int pedidoId);
+
+    Task<PagamentoResponseDto?> ConfirmarSimulacaoAsync(
+        int clienteId,
+        int pedidoId);
 }

@@ -13,13 +13,16 @@ public class PagamentosController : ControllerBase
 {
     private readonly IPagamentoService _pagamentoService;
     private readonly IClienteService _clienteService;
+    private readonly IWebHostEnvironment _environment;
 
     public PagamentosController(
         IPagamentoService pagamentoService,
-        IClienteService clienteService)
+        IClienteService clienteService,
+        IWebHostEnvironment environment)
     {
         _pagamentoService = pagamentoService;
         _clienteService = clienteService;
+        _environment = environment;
     }
 
     [HttpPost("{pedidoId:int}")]
@@ -43,7 +46,7 @@ public class PagamentosController : ControllerBase
         if (pagamento == null)
             return BadRequest(new
             {
-                mensagem = "Não foi possível processar o pagamento. Verifique o pedido e o método informado."
+                mensagem = "Não foi possível criar o Pix. Verifique o pedido e o método informado. Nesta versão, somente Pix está disponível."
             });
 
         return CreatedAtAction(
@@ -71,6 +74,33 @@ public class PagamentosController : ControllerBase
             return NotFound(new
             {
                 mensagem = "Pagamento não encontrado."
+            });
+
+        return Ok(pagamento);
+    }
+
+    [HttpPost("{pedidoId:int}/simular-confirmacao")]
+    public async Task<IActionResult> ConfirmarSimulacao(int pedidoId)
+    {
+        if (!_environment.IsDevelopment())
+            return NotFound();
+
+        var clienteId = await ObterClienteIdAsync();
+
+        if (clienteId == null)
+            return Unauthorized(new
+            {
+                mensagem = "Usuário não está vinculado a um cliente."
+            });
+
+        var pagamento = await _pagamentoService.ConfirmarSimulacaoAsync(
+            clienteId.Value,
+            pedidoId);
+
+        if (pagamento == null)
+            return BadRequest(new
+            {
+                mensagem = "Não foi possível confirmar a simulação deste pagamento."
             });
 
         return Ok(pagamento);

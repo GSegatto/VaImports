@@ -65,4 +65,21 @@ public class CupomRepository : ICupomRepository
 
         return linhasAfetadas == 1;
     }
+    public async Task<bool> LiberarUtilizacaoAsync(int cupomId)
+    {
+        var linhasAfetadas = await _context.Cupons
+            .Where(c =>
+                c.Id == cupomId &&
+                c.Utilizacoes > 0)
+            .ExecuteUpdateAsync(setters =>
+                setters
+                    .SetProperty(
+                        c => c.Utilizacoes,
+                        c => c.Utilizacoes - 1)
+                    .SetProperty(
+                        c => c.DataModificacao,
+                        DateTime.UtcNow));
+
+        return linhasAfetadas == 1;
+    }
 }

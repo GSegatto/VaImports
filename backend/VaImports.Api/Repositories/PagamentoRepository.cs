@@ -20,6 +20,13 @@ public class PagamentoRepository : IPagamentoRepository
             .FirstOrDefaultAsync(p => p.PedidoId == pedidoId);
     }
 
+    public async Task<Pagamento?> ObterPorPedidoIdParaAtualizacaoAsync(
+        int pedidoId)
+    {
+        return await _context.Pagamentos
+            .FirstOrDefaultAsync(p => p.PedidoId == pedidoId);
+    }
+
     public async Task<Pagamento?> ObterPorIdAsync(int id)
     {
         return await _context.Pagamentos

@@ -43,7 +43,7 @@ function formatarMoeda(
   valor: number | null
 ) {
   if (valor === null) {
-    return 'â€”'
+    return '—'
   }
 
   return valor.toLocaleString(
@@ -59,7 +59,7 @@ function formatarData(
   data: string
 ) {
   if (!data) {
-    return 'â€”'
+    return '—'
   }
 
   return new Date(data).toLocaleDateString(
@@ -239,7 +239,7 @@ function validarFormulario() {
         .valorMinimoPedido
     ) < 0
   ) {
-    return 'O pedido mÃ­nimo não pode ser negativo.'
+    return 'O pedido mínimo não pode ser negativo.'
   }
 
   if (
@@ -255,7 +255,7 @@ function validarFormulario() {
   if (
     !formulario.value.dataInicio
   ) {
-    return 'Informe a data de inÃ­cio.'
+    return 'Informe a data de início.'
   }
 
   if (
@@ -268,7 +268,7 @@ function validarFormulario() {
     formulario.value.dataInicio >
     formulario.value.dataValidade
   ) {
-    return 'A data de inÃ­cio não pode ser posterior Ã  validade.'
+    return 'A data de início não pode ser posterior à validade.'
   }
 
   return null
@@ -557,12 +557,12 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- Pedido mÃ­nimo -->
+          <!-- Pedido mínimo -->
           <div>
             <label
               class="mb-2 block text-sm font-semibold text-slate-700"
             >
-              Pedido mÃ­nimo
+              Pedido mínimo
               <span
                 class="font-normal text-slate-400"
               >
@@ -622,12 +622,12 @@ onMounted(async () => {
             </p>
           </div>
 
-          <!-- Data inÃ­cio -->
+          <!-- Data início -->
           <div>
             <label
               class="mb-2 block text-sm font-semibold text-slate-700"
             >
-              Data de inÃ­cio
+              Data de início
             </label>
 
             <input
@@ -820,13 +820,13 @@ onMounted(async () => {
                 <th
                   class="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500"
                 >
-                  Pedido mÃ­nimo
+                  Pedido mínimo
                 </th>
 
                 <th
                   class="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500"
                 >
-                  UtilizaÃ§Ãµes
+                  Utilizações
                 </th>
 
                 <th
@@ -869,7 +869,7 @@ onMounted(async () => {
                   <div
                     class="mt-1 text-xs text-slate-400"
                   >
-                    InÃ­cio:
+                    Início:
                     {{
                       formatarData(
                         cupom.dataInicio
@@ -1092,7 +1092,7 @@ onMounted(async () => {
                 <p
                   class="text-xs text-slate-400"
                 >
-                  Pedido mÃ­nimo
+                  Pedido mínimo
                 </p>
 
                 <p
@@ -1110,7 +1110,7 @@ onMounted(async () => {
                 <p
                   class="text-xs text-slate-400"
                 >
-                  UtilizaÃ§Ãµes
+                  Utilizações
                 </p>
 
                 <p
@@ -1122,7 +1122,7 @@ onMounted(async () => {
                   /
                   {{
                     cupom.limiteUtilizacoes ??
-                    'âˆž'
+                    '∞'
                   }}
                 </p>
               </div>
@@ -1131,7 +1131,7 @@ onMounted(async () => {
                 <p
                   class="text-xs text-slate-400"
                 >
-                  InÃ­cio
+                  Início
                 </p>
 
                 <p

@@ -3,6 +3,8 @@ import api from './api'
 export interface ItemPedido {
   id: number
   produtoId: number
+  varianteProdutoId: number | null
+  nomeVariante: string | null
   nomeProduto: string
   imagemUrl: string | null
   quantidade: number
@@ -83,6 +85,15 @@ const criar = async (
   return resposta.data
 }
 
+const cancelar = async (
+  pedidoId: number
+): Promise<Pedido> => {
+  const resposta = await api.delete<Pedido>(
+    `/Pedidos/${pedidoId}`
+  )
+
+  return resposta.data
+}
 // ADMINISTRAÇÃO
 
 const listarTodosAdmin = async (): Promise<PedidoAdmin[]> => {
@@ -109,6 +120,7 @@ export default {
   listar,
   obterPorId,
   criar,
+  cancelar,
   listarTodosAdmin,
   atualizarStatusAdmin,
 }

@@ -31,5 +31,12 @@ public class Pedido
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
     public DateTime? DataModificacao { get; set; }
 
+    // Controle do prazo de pagamento e dos recursos já processados.
+    public DateTime? DataExpiracao { get; set; }
+
+    public bool EstoqueBaixado { get; set; } = false;
+
+    public bool CupomUtilizado { get; set; } = false;
+
     public ICollection<ItemPedido> Itens { get; set; } = new List<ItemPedido>();
 }
