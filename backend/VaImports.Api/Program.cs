@@ -369,6 +369,117 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// SEED DA CONTA ADMINISTRADORA
+using (var scopeAdmin = app.Services.CreateScope())
+{
+    var servicos = scopeAdmin.ServiceProvider;
+    var configuracao = servicos.GetRequiredService<IConfiguration>();
+    var logger = servicos.GetRequiredService<ILogger<Program>>();
+
+    var email = configuracao["AdminAccount:Email"]?
+        .Trim().ToLowerInvariant();
+    var senha = configuracao["AdminAccount:Password"];
+
+    if (string.IsNullOrWhiteSpace(email) ||
+        string.IsNullOrWhiteSpace(senha))
+    {
+        logger.LogWarning(
+            "Conta administradora não criada: configurações ausentes.");
+    }
+    else
+    {
+        var usuarios = servicos.GetRequiredService<UserManager<Usuario>>();
+        var funcoes = servicos.GetRequiredService<RoleManager<IdentityRole>>();
+
+        var emailDemo = configuracao["DemoAccount:Email"]?
+            .Trim();
+
+        if (string.Equals(
+            email,
+            emailDemo,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "A conta administradora não pode usar o e-mail da conta demonstrativa.");
+        }
+
+        if (!await funcoes.RoleExistsAsync("Administrador"))
+        {
+            var resultadoFuncao =
+                await funcoes.CreateAsync(new IdentityRole("Administrador"));
+
+            if (!resultadoFuncao.Succeeded)
+            {
+                var erros = string.Join(
+                    "; ",
+                    resultadoFuncao.Errors.Select(e => e.Description));
+
+                throw new InvalidOperationException(
+                    $"Não foi possível criar a função Administrador: {erros}");
+            }
+        }
+
+        var usuario = await usuarios.FindByEmailAsync(email);
+
+        if (usuario == null)
+        {
+            usuario = new Usuario
+            {
+                Nome = "Administrador VaImports",
+                Email = email,
+                UserName = email,
+                EmailConfirmed = true,
+                DataCriacao = DateTime.UtcNow
+            };
+
+            var resultadoCriacao =
+                await usuarios.CreateAsync(usuario, senha);
+
+            if (!resultadoCriacao.Succeeded)
+            {
+                var erros = string.Join(
+                    "; ",
+                    resultadoCriacao.Errors.Select(e => e.Description));
+
+                throw new InvalidOperationException(
+                    $"Não foi possível criar a conta administradora: {erros}");
+            }
+
+            logger.LogInformation(
+                "Conta administradora criada.");
+        }
+
+        var funcoesUsuario = await usuarios.GetRolesAsync(usuario);
+
+        if (funcoesUsuario.Contains("Cliente") &&
+            !funcoesUsuario.Contains("Administrador"))
+        {
+            throw new InvalidOperationException(
+                "O e-mail configurado para administração já pertence a uma conta de cliente. " +
+                "Use um e-mail exclusivo.");
+        }
+
+        if (!funcoesUsuario.Contains("Administrador"))
+        {
+            var resultadoAdmin =
+                await usuarios.AddToRoleAsync(usuario, "Administrador");
+
+            if (!resultadoAdmin.Succeeded)
+            {
+                var erros = string.Join(
+                    "; ",
+                    resultadoAdmin.Errors.Select(e => e.Description));
+
+                throw new InvalidOperationException(
+                    $"Não foi possível atribuir a função Administrador: {erros}");
+            }
+        }
+
+        logger.LogInformation(
+            "Conta administradora verificada e pronta para uso.");
+    }
+}
+
 // OpenAPI
 if (app.Environment.IsDevelopment())
 {

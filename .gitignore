@@ -35,3 +35,6 @@ frontend/src/views/AdminProdutosView.antes-correcao.vue
 
 # Backups locais do projeto
 *.bak*
+
+# Exportações temporárias de migração
+exportacao-vaimports/
