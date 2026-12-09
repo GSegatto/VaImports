@@ -1,134 +1,245 @@
 
-# VaImports
+<div align="center">
 
-API REST desenvolvida em ASP.NET Core para gerenciamento de uma operação de importação e comércio de produtos. O projeto contempla autenticação de usuários, controle de acesso, catálogo, carrinho de compras, pedidos, cupons de desconto e pagamentos.
+# VAIMPORTS
 
-## Sobre o projeto
+### E-commerce de produtos eletrônicos
 
-O VaImports foi desenvolvido com o objetivo de aplicar conceitos de desenvolvimento backend utilizando C# e .NET, explorando organização em camadas, persistência de dados, autenticação e regras de negócio.
+Uma aplicação full-stack para gerenciamento de vendas, produtos, pedidos, pagamentos e estoque.
 
-A aplicação utiliza Entity Framework Core para comunicação com o banco de dados SQL Server e ASP.NET Core Identity para gerenciamento de usuários e permissões.
+<br/>
 
-## Tecnologias utilizadas
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
+![Vue.js](https://img.shields.io/badge/Vue.js-3-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![SQL Server](https://img.shields.io/badge/SQL_Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)
 
-- **C#**
-- **.NET 10**
-- **ASP.NET Core Web API**
-- **Entity Framework Core**
-- **SQL Server**
-- **ASP.NET Core Identity**
-- **JWT (JSON Web Token)**
-- **REST API**
-- **Git e GitHub**
+<br/>
 
-## Funcionalidades
+[Sobre](#-sobre-o-projeto) •
+[Funcionalidades](#-funcionalidades) •
+[Tecnologias](#-tecnologias) •
+[Arquitetura](#-arquitetura) •
+[Execução](#-como-executar) •
+[Segurança](#-segurança)
 
-### Autenticação e autorização
-- Cadastro e autenticação de usuários.
-- Autenticação baseada em JWT.
-- Controle de acesso por funções (*roles*).
-- Perfis de Cliente e Administrador.
-- Política de bloqueio após tentativas consecutivas de login inválidas.
-- Limitação de requisições no endpoint de login (*Rate Limiting*).
+<br/>
 
-### Produtos e categorias
-- Listagem e consulta de produtos.
-- Gerenciamento de produtos restrito a administradores.
-- Consulta de categorias.
-- Cadastro, edição e exclusão de categorias restritos a administradores.
+</div>
 
-### Clientes e endereços
-- Gerenciamento de clientes.
-- Cadastro e consulta de endereços.
-- Associação dos endereços aos respectivos clientes.
-- Validação de propriedade dos registros.
+---
 
-### Carrinho de compras
-- Adição de produtos ao carrinho.
-- Consulta dos itens.
-- Controle de quantidade dos produtos.
+## 💻 Sobre o projeto
 
-### Pedidos
-- Criação e consulta de pedidos.
-- Validação de estoque disponível.
-- Cálculo de valores e descontos.
-- Associação do pedido ao cliente autenticado.
-- Registro dos itens e informações do pedido.
+O **VaImports** é uma aplicação de comércio eletrônico desenvolvida para gerenciar uma operação de venda de produtos importados, com foco em smartphones, computadores, acessórios e outros eletrônicos.
 
-### Cupons de desconto
-- Cadastro e gerenciamento de cupons.
-- Validação de período de utilização.
-- Controle de limite de utilizações.
-- Aplicação de descontos nos pedidos.
+O projeto integra um backend desenvolvido em **ASP.NET Core Web API** a um frontend construído com **Vue.js 3 e TypeScript**, oferecendo uma experiência completa de gerenciamento e compra.
 
-### Pagamentos
-- Registro de pagamentos associados aos pedidos.
-- Métodos de pagamento Pix e cartão.
-- Validação de propriedade do pedido.
-- Prevenção de registros duplicados de pagamento.
+Mais do que um catálogo de produtos, a aplicação implementa regras de negócio para operações reais de e-commerce, incluindo controle de estoque por variante, gerenciamento de pedidos, cupons de desconto e fluxo de pagamento.
 
-> **Observação:** o processamento de pagamentos é simulado. O projeto não está integrado a uma instituição financeira ou gateway de pagamento real.
+### 🎯 Objetivos do projeto
 
-## Arquitetura do projeto
+- Aplicar conceitos de desenvolvimento full-stack.
+- Desenvolver uma API REST organizada em camadas.
+- Implementar autenticação e autorização de usuários.
+- Integrar frontend, backend e banco de dados.
+- Trabalhar com regras de negócio e integridade dos dados.
+- Implementar controle de estoque e gerenciamento de pedidos.
 
-A API está organizada em camadas, separando responsabilidades e facilitando a manutenção e evolução do código.
+---
+
+## 🚀 Funcionalidades
+
+O sistema possui dois perfis principais de utilização: **Cliente** e **Administrador**.
+
+### 🛍️ Experiência do cliente
+
+| Funcionalidade | Descrição |
+|---|---|
+| Catálogo | Navegação, pesquisa e filtros de produtos. |
+| Detalhes | Visualização de informações e galeria de imagens. |
+| Variantes | Seleção de capacidades e opções disponíveis. |
+| Carrinho | Adição, remoção e alteração de quantidades. |
+| Endereços | Cadastro e gerenciamento de endereços de entrega. |
+| Checkout | Finalização da compra com cálculo de frete. |
+| Cupons | Aplicação e validação de descontos. |
+| Pedidos | Consulta e acompanhamento de compras. |
+| Pagamentos | Fluxo demonstrativo de Pix e cartão. |
+
+### ⚙️ Painel administrativo
+
+| Funcionalidade | Descrição |
+|---|---|
+| Dashboard | Indicadores e gráficos da operação. |
+| Produtos | Cadastro, edição, exclusão e gerenciamento de imagens. |
+| Categorias | Organização do catálogo. |
+| Variantes | Gerenciamento de opções e estoques individuais. |
+| Pedidos | Consulta e atualização de status. |
+| Cupons | Criação e gerenciamento de descontos. |
+| Clientes | Consulta dos clientes cadastrados. |
+
+### 📦 Controle de estoque e pedidos
+
+Um dos pontos importantes do projeto é o tratamento do estoque durante o processo de compra.
+
+- O estoque não é descontado simplesmente pela criação do pedido.
+- A baixa ocorre somente após a confirmação do pagamento.
+- A disponibilidade é validada novamente no momento da confirmação.
+- Pedidos com pagamento pendente expiram automaticamente após **20 minutos**.
+- Pedidos expirados são cancelados e não geram baixa de estoque.
+- Caso o estoque tenha sido consumido por outra compra, o pagamento pendente não é aprovado.
+- A utilização de cupons é liberada quando o pedido pendente é cancelado.
+
+### 💳 Fluxo de pagamento
+
+O sistema contempla opções de pagamento por Pix e cartão, com registro e acompanhamento do status das transações.
+
+**Importante:** os pagamentos são simulados para fins de desenvolvimento e demonstração. Não existe integração com gateway de pagamento ou instituição financeira real. O QR Code Pix e o código Copia e Cola são demonstrativos, não gerando cobranças financeiras válidas.
+
+---
+
+## 🧰 Tecnologias
+
+### Backend
+
+| Tecnologia | Utilização |
+|---|---|
+| C# | Linguagem de programação |
+| .NET 10 | Plataforma de desenvolvimento |
+| ASP.NET Core Web API | Construção da API REST |
+| Entity Framework Core | Mapeamento objeto-relacional |
+| SQL Server | Banco de dados |
+| ASP.NET Core Identity | Gerenciamento de usuários |
+| JWT | Autenticação |
+| Refresh Tokens | Renovação de sessão |
+
+### Frontend
+
+| Tecnologia | Utilização |
+|---|---|
+| Vue.js 3 | Construção da interface |
+| TypeScript | Tipagem estática |
+| Vite | Ferramenta de desenvolvimento e build |
+| Pinia | Gerenciamento de estado |
+| Vue Router | Navegação |
+| Axios | Comunicação com a API |
+| Tailwind CSS | Estilização |
+| Bootstrap Icons | Ícones |
+| Chart.js | Gráficos do dashboard |
+
+### Ferramentas
+
+![Visual Studio](https://img.shields.io/badge/Visual_Studio-5C2D91?style=flat-square&logo=visualstudio&logoColor=white)
+![VS Code](https://img.shields.io/badge/VS_Code-007ACC?style=flat-square&logo=visualstudiocode&logoColor=white)
+![Git](https://img.shields.io/badge/Git-F05032?style=flat-square&logo=git&logoColor=white)
+![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)
+
+---
+
+## 🏗️ Arquitetura
+
+O projeto está dividido em duas aplicações independentes, organizadas dentro do mesmo repositório.
 
 ```text
-backend/
-└── VaImports.Api/
-    ├── Controllers/
-    ├── DTOs/
-    │   ├── Autenticacao/
-    │   ├── Carrinho/
-    │   ├── Cupons/
-    │   ├── Pagamentos/
-    │   └── Pedidos/
-    ├── Data/
-    ├── Migrations/
-    ├── Models/
-    ├── Repositories/
-    ├── Services/
-    ├── Properties/
-    ├── Program.cs
-    └── appsettings.json
+VaImports/
+│
+├── backend/
+│   └── VaImports.Api/
+│       ├── Controllers/
+│       ├── DTOs/
+│       ├── Data/
+│       ├── Migrations/
+│       ├── Models/
+│       ├── Repositories/
+│       ├── Services/
+│       ├── Properties/
+│       └── Program.cs
+│
+├── frontend/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── router/
+│   │   ├── services/
+│   │   ├── stores/
+│   │   ├── types/
+│   │   └── views/
+│   ├── public/
+│   └── package.json
+│
+└── README.md
 ```
 
-### Responsabilidade das camadas
+### Organização do backend
+
+A API segue uma arquitetura em camadas, separando as responsabilidades da aplicação.
 
 | Camada | Responsabilidade |
 |---|---|
-| Controllers | Receber requisições HTTP e retornar respostas da API. |
-| DTOs | Definir os dados recebidos e enviados pelos endpoints. |
-| Models | Representar as entidades e os dados do domínio. |
-| Repositories | Realizar operações de persistência e consultas ao banco. |
-| Services | Concentrar regras de negócio e validações. |
-| Data | Configurar o contexto e o mapeamento do banco de dados. |
-| Migrations | Versionar as alterações na estrutura do banco. |
+| Controllers | Recebimento e tratamento das requisições HTTP. |
+| DTOs | Estruturação dos dados de entrada e saída. |
+| Models | Representação das entidades do domínio. |
+| Repositories | Persistência e consultas ao banco de dados. |
+| Services | Regras de negócio e validações. |
+| Data | Contexto e configurações do banco. |
+| Migrations | Versionamento da estrutura do banco. |
 
-## Como executar o projeto
+### Organização do frontend
+
+A interface utiliza uma estrutura baseada em componentes e gerenciamento de estado.
+
+- `components`: componentes reutilizáveis.
+- `views`: páginas da aplicação.
+- `services`: comunicação com a API.
+- `stores`: estados globais com Pinia.
+- `router`: rotas e navegação.
+- `types`: interfaces e tipagens TypeScript.
+- `assets`: recursos visuais.
+
+---
+
+## 🔐 Segurança
+
+Foram implementadas medidas para proteger os dados e as operações da aplicação:
+
+- Autenticação com JWT.
+- Renovação de sessão com Refresh Tokens.
+- Cookies para armazenamento do token de atualização.
+- Autorização baseada em funções (*roles*).
+- Hash de senhas com ASP.NET Core Identity.
+- Bloqueio temporário após tentativas inválidas de login.
+- Rate Limiting no endpoint de autenticação.
+- Validação de propriedade dos recursos por cliente.
+- Validação de dados por DTOs.
+- Gerenciamento de segredos com User Secrets.
+- Atualizações de estoque e utilização de cupons com operações no banco de dados.
+- Validação de disponibilidade de estoque na confirmação do pagamento.
+
+---
+
+## ⚡ Como executar
 
 ### Pré-requisitos
 
-- .NET SDK 10.
-- SQL Server ou SQL Server LocalDB.
-- Visual Studio ou Visual Studio Code.
-- Git.
+- [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Node.js](https://nodejs.org/)
+- [SQL Server](https://www.microsoft.com/sql-server) ou SQL Server LocalDB
+- [Git](https://git-scm.com/)
 
-### 1. Clonar o repositório
+### 1. Clone o repositório
 
 ```bash
 git clone https://github.com/GSegatto/VaImports.git
+cd VaImports
 ```
 
-### 2. Acessar a pasta da API
+### 2. Configure o backend
+
+Acesse a pasta da API:
 
 ```bash
-cd VaImports/backend/VaImports.Api
+cd backend/VaImports.Api
 ```
-
-### 3. Configurar os segredos
-
-A aplicação utiliza configurações JWT para autenticação.
 
 Inicialize o User Secrets:
 
@@ -136,11 +247,14 @@ Inicialize o User Secrets:
 dotnet user-secrets init
 ```
 
-Gere uma chave aleatória de 256 bits no PowerShell:
+Configure as credenciais JWT utilizando o PowerShell:
 
 ```powershell
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $bytes = New-Object byte[] 32
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$rng.GetBytes($bytes)
+$rng.Dispose()
+
 $jwtKey = [Convert]::ToBase64String($bytes)
 
 dotnet user-secrets set "Jwt:Key" $jwtKey
@@ -148,75 +262,106 @@ dotnet user-secrets set "Jwt:Issuer" "VaImports.Api"
 dotnet user-secrets set "Jwt:Audience" "VaImports.Client"
 ```
 
-Não compartilhe a chave JWT nem a armazene no repositório.
+### 3. Configure o banco de dados
 
-### 4. Configurar o banco de dados
+Verifique a connection string em `appsettings.json` e ajuste para o ambiente utilizado.
 
-Confira a connection string no arquivo `appsettings.json` e ajuste conforme o ambiente utilizado.
+A configuração local original utiliza:
 
-A configuração original do projeto utiliza SQL Server LocalDB.
-
-### 5. Aplicar as migrations
-
-Com o Entity Framework Core instalado, execute:
-
-```bash
-dotnet ef database update
+```text
+(localdb)\MSSQLLocalDB
 ```
 
-Caso ainda não tenha a ferramenta instalada:
+### 4. Aplique as migrations
+
+Caso ainda não tenha instalado o Entity Framework Core CLI:
 
 ```bash
 dotnet tool install --global dotnet-ef --version 10.*
 ```
 
-### 6. Executar a API
+Aplique as migrations:
+
+```bash
+dotnet ef database update
+```
+
+### 5. Execute a API
 
 ```bash
 dotnet run
 ```
 
-A aplicação estará disponível nos endereços configurados em `Properties/launchSettings.json`:
+Endereços locais configurados:
 
-- HTTP: `http://localhost:5230`
-- HTTPS: `https://localhost:7246`
+| Protocolo | Endereço |
+|---|---|
+| HTTP | http://localhost:5230 |
+| HTTPS | https://localhost:7246 |
 
-## Segurança e boas práticas
+### 6. Execute o frontend
 
-Durante o desenvolvimento, foram implementadas medidas para fortalecer a segurança da API:
+Abra outro terminal, na raiz do projeto:
 
-- Autenticação e autorização com JWT.
-- Controle de acesso baseado em funções.
-- Validação de propriedade dos recursos por cliente.
-- Hash de senhas gerenciado pelo ASP.NET Core Identity.
-- Política de bloqueio de contas após falhas consecutivas de autenticação.
-- Rate Limiting no endpoint de login.
-- Validação de dados por DTOs.
-- Configuração de segredos com User Secrets.
-- Atualização de dependência identificada com vulnerabilidade.
-- Operações de estoque e utilização de cupons com atualização atômica no banco de dados.
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## Testes e validações
+A interface estará disponível em:
 
-Durante o desenvolvimento, foram realizados testes de requisições HTTP para validar:
+```text
+http://localhost:5173
+```
 
-- Cadastro e autenticação de usuários.
-- Acesso de acordo com as permissões dos perfis.
-- Isolamento dos dados entre clientes.
-- Operações de produtos, carrinho e pedidos.
-- Aplicação de cupons.
-- Registro e consulta de pagamentos.
-- Bloqueio por tentativas inválidas de login.
-- Limitação de requisições no endpoint de autenticação.
+### 7. Gere a versão de produção
 
-## Autor
+Para validar e gerar o build do frontend:
 
-**Guilherme Segatto**
-
-Estudante de Análise e Desenvolvimento de Sistemas, com interesse em desenvolvimento de software e aplicações backend utilizando C# e .NET.
-
-- GitHub: [@GSegatto](https://github.com/GSegatto)
+```bash
+npm run build
+```
 
 ---
 
-Desenvolvido como projeto de estudo e aplicação prática de conceitos de desenvolvimento backend.
+## 🧪 Testes e validações
+
+Durante o desenvolvimento, foram realizados testes manuais para validar os principais fluxos e regras de negócio:
+
+- Cadastro, login e renovação de sessão.
+- Permissões de Cliente e Administrador.
+- Isolamento dos dados entre usuários.
+- Gerenciamento de produtos, categorias e variantes.
+- Operações do carrinho e checkout.
+- Aplicação de cupons e cálculo de frete.
+- Criação e acompanhamento de pedidos.
+- Fluxo de pagamento simulado.
+- Expiração automática de pedidos pendentes.
+- Concorrência e validação de estoque.
+- Gerenciamento administrativo.
+- Compilação do frontend com `npm run build`.
+
+---
+
+## 👨‍💻 Autor
+
+<div align="center">
+
+### Guilherme Segatto
+
+Estudante de Análise e Desenvolvimento de Sistemas, interessado em desenvolvimento de software, aplicações web e arquitetura backend.
+
+[![GitHub](https://img.shields.io/badge/GitHub-GSegatto-181717?style=for-the-badge&logo=github)](https://github.com/GSegatto)
+
+</div>
+
+---
+
+<div align="center">
+
+**VaImports** · Projeto de estudo e desenvolvimento full-stack.
+
+Desenvolvido com C#, .NET, Vue.js e TypeScript.
+
+</div>
