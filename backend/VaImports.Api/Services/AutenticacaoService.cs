@@ -354,6 +354,20 @@ public class AutenticacaoService : IAutenticacaoService
                 usuario.Email ?? string.Empty)
         };
 
+        var emailDemonstracao =
+            _configuration["DemoAccount:Email"];
+
+        if (
+            !string.IsNullOrWhiteSpace(emailDemonstracao) &&
+            string.Equals(
+                usuario.Email?.Trim(),
+                emailDemonstracao.Trim(),
+                StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            claims.Add(
+                new Claim("demonstracao", "true"));
+        }
         foreach (var funcao in funcoes)
         {
             claims.Add(

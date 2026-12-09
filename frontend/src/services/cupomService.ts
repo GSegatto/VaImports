@@ -33,6 +33,11 @@ export interface ValidarCupomResponse {
   total: number
   mensagem: string
 }
+export interface ItemCupomDemonstracaoRequest {
+  produtoId: number
+  varianteProdutoId: number | null
+  quantidade: number
+}
 
 const listar = async (): Promise<Cupom[]> => {
   const resposta = await api.get<Cupom[]>('/Cupons')
@@ -75,6 +80,20 @@ const validarParaCliente = async (
 
   return resposta.data
 }
+const validarParaDemonstracao = async (
+  codigo: string,
+  itens: ItemCupomDemonstracaoRequest[]
+): Promise<ValidarCupomResponse> => {
+  const resposta = await api.post<ValidarCupomResponse>(
+    '/ValidacaoCupons/validar-demonstracao',
+    {
+      codigo,
+      itens,
+    }
+  )
+
+  return resposta.data
+}
 
 export default {
   listar,
@@ -83,4 +102,5 @@ export default {
   atualizar,
   alterarStatus,
   validarParaCliente,
+  validarParaDemonstracao,
 }

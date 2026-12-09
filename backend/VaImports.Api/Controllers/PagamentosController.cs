@@ -25,6 +25,7 @@ public class PagamentosController : ControllerBase
         _environment = environment;
     }
 
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPost("{pedidoId:int}")]
     public async Task<IActionResult> Criar(
         int pedidoId,
@@ -79,6 +80,7 @@ public class PagamentosController : ControllerBase
         return Ok(pagamento);
     }
 
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPost("{pedidoId:int}/simular-confirmacao")]
     public async Task<IActionResult> ConfirmarSimulacao(int pedidoId)
     {

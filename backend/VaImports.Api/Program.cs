@@ -15,13 +15,28 @@ var builder = WebApplication.CreateBuilder(args);
 // Controllers
 builder.Services.AddControllers();
 
-// CORS - Permite o acesso do frontend Vue durante o desenvolvimento
+// CORS - Origens permitidas por configuração
+var origensPermitidas = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? Array.Empty<string>();
+
+if (origensPermitidas.Length == 0 && builder.Environment.IsDevelopment())
+{
+    origensPermitidas = ["http://localhost:5173"];
+}
+
+if (origensPermitidas.Length == 0)
+{
+    throw new InvalidOperationException(
+        "Configure Cors:AllowedOrigins para permitir o acesso ao frontend.");
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(origensPermitidas)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -31,11 +46,44 @@ builder.Services.AddCors(options =>
 // OpenAPI
 builder.Services.AddOpenApi();
 
-// Entity Framework Core + SQL Server
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    ));
+// Entity Framework Core - SQL Server local ou PostgreSQL em produção
+var provedorBanco = builder.Configuration["Database:Provider"] ?? "SqlServer";
+
+var connectionString = builder.Configuration
+    .GetConnectionString("DefaultConnection");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "A ConnectionStrings:DefaultConnection não foi configurada.");
+}
+
+// Seleção do banco principal da aplicação.
+if (provedorBanco.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseSqlServer(connectionString));
+}
+else if (
+    provedorBanco.Equals("Postgres", StringComparison.OrdinalIgnoreCase) ||
+    provedorBanco.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseNpgsql(
+            connectionString,
+            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistoryPostgres")));
+}
+else
+{
+    throw new InvalidOperationException(
+        $"Provedor de banco não reconhecido: {provedorBanco}");
+}
+
+// Contexto exclusivo para migrations PostgreSQL.
+builder.Services.AddDbContext<AppDbContextPostgres>(options =>
+    options.UseNpgsql(
+        connectionString,
+        npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistoryPostgres")));
 
 // ASP.NET Identity
 builder.Services
@@ -74,7 +122,19 @@ builder.Services.AddRateLimiter(options =>
             }
         )
     );
-    options.AddPolicy("refresh", context =>
+    options.AddPolicy("demo-login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString()
+                ?? "ip-desconhecido",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }
+        )
+    );    options.AddPolicy("refresh", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: context.Connection.RemoteIpAddress?.ToString()
                 ?? "ip-desconhecido",
@@ -131,7 +191,16 @@ builder.Services
     });
 
 // Autorização
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("NaoDemonstracao", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+
+        policy.RequireAssertion(context =>
+            !context.User.HasClaim("demonstracao", "true"));
+    });
+});
 
 // Repositories
 builder.Services.AddScoped<IProdutoRepository, ProdutoRepository>();
@@ -156,6 +225,149 @@ builder.Services.AddScoped<IPagamentoService, PagamentoService>();
 builder.Services.AddScoped<ICupomService, CupomService>();
 
 var app = builder.Build();
+
+// MIGRATIONS AUTOMÁTICAS EXCLUSIVAS DO POSTGRESQL
+if (
+    provedorBanco.Equals("Postgres", StringComparison.OrdinalIgnoreCase) ||
+    provedorBanco.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+{
+    using (var scopeMigracoes = app.Services.CreateScope())
+    {
+        var bancoPostgres = scopeMigracoes.ServiceProvider
+            .GetRequiredService<AppDbContextPostgres>();
+
+        await bancoPostgres.Database.MigrateAsync();
+    }
+}
+// SEED DA CONTA DEMONSTRATIVA
+using (var scope = app.Services.CreateScope())
+{
+    var servicos = scope.ServiceProvider;
+    var configuracao = servicos.GetRequiredService<IConfiguration>();
+    var logger = servicos.GetRequiredService<ILogger<Program>>();
+
+    var email = configuracao["DemoAccount:Email"]?.Trim().ToLowerInvariant();
+    var senha = configuracao["DemoAccount:Password"];
+
+    if (string.IsNullOrWhiteSpace(email) ||
+        string.IsNullOrWhiteSpace(senha))
+    {
+        logger.LogWarning(
+            "Conta demonstrativa não criada: configurações ausentes.");
+    }
+    else
+    {
+        var usuarios = servicos.GetRequiredService<UserManager<Usuario>>();
+        var funcoes = servicos.GetRequiredService<RoleManager<IdentityRole>>();
+        var banco = servicos.GetRequiredService<AppDbContext>();
+
+        const string nomeDemo = "Visitante VaImports";
+
+        if (!await funcoes.RoleExistsAsync("Cliente"))
+        {
+            var resultadoFuncao =
+                await funcoes.CreateAsync(new IdentityRole("Cliente"));
+
+            if (!resultadoFuncao.Succeeded)
+                throw new InvalidOperationException(
+                    "Não foi possível criar a função Cliente.");
+        }
+
+        var usuario = await usuarios.FindByEmailAsync(email);
+
+        if (usuario == null)
+        {
+            usuario = new Usuario
+            {
+                Nome = nomeDemo,
+                Email = email,
+                UserName = email,
+                EmailConfirmed = true,
+                DataCriacao = DateTime.UtcNow
+            };
+
+            var resultadoCriacao =
+                await usuarios.CreateAsync(usuario, senha);
+
+            if (!resultadoCriacao.Succeeded)
+            {
+                var erros = string.Join(
+                    "; ",
+                    resultadoCriacao.Errors.Select(e => e.Description));
+
+                throw new InvalidOperationException(
+                    $"Não foi possível criar a conta demonstrativa: {erros}");
+            }
+
+            logger.LogInformation(
+                "Conta demonstrativa criada.");
+        }
+        else if (!string.Equals(
+            usuario.Nome,
+            nomeDemo,
+            StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "O e-mail configurado para demonstração já pertence a outro usuário. " +
+                "Use um e-mail exclusivo para a conta demonstrativa.");
+        }
+
+        var funcoesUsuario = await usuarios.GetRolesAsync(usuario);
+
+        foreach (var funcao in funcoesUsuario)
+        {
+            if (funcao != "Cliente")
+            {
+                var resultadoRemocao =
+                    await usuarios.RemoveFromRoleAsync(usuario, funcao);
+
+                if (!resultadoRemocao.Succeeded)
+                    throw new InvalidOperationException(
+                        "Não foi possível restringir as permissões da conta demonstrativa.");
+            }
+        }
+
+        if (!funcoesUsuario.Contains("Cliente"))
+        {
+            var resultadoCliente =
+                await usuarios.AddToRoleAsync(usuario, "Cliente");
+
+            if (!resultadoCliente.Succeeded)
+                throw new InvalidOperationException(
+                    "Não foi possível atribuir a função Cliente à conta demonstrativa.");
+        }
+
+        var clienteConflitante = await banco.Clientes.AnyAsync(c =>
+            c.Email.ToLower() == email &&
+            c.UsuarioId != usuario.Id);
+
+        if (clienteConflitante)
+            throw new InvalidOperationException(
+                "Já existe outro cadastro de cliente com o e-mail demonstrativo.");
+
+        var cliente = await banco.Clientes
+            .FirstOrDefaultAsync(c => c.UsuarioId == usuario.Id);
+
+        if (cliente == null)
+        {
+            cliente = new Cliente
+            {
+                Nome = nomeDemo,
+                Email = email,
+                Telefone = "11999999999",
+                Ativo = true,
+                UsuarioId = usuario.Id,
+                DataCriacao = DateTime.UtcNow
+            };
+
+            banco.Clientes.Add(cliente);
+            await banco.SaveChangesAsync();
+        }
+
+        logger.LogInformation(
+            "Conta demonstrativa verificada e pronta para uso.");
+    }
+}
 
 // OpenAPI
 if (app.Environment.IsDevelopment())

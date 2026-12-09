@@ -17,4 +17,7 @@ public interface ICupomService
     Task<ValidarCupomResponseDto> ValidarParaClienteAsync(
         int clienteId,
         string codigo);
-}
+
+    Task<ValidarCupomResponseDto> ValidarParaDemonstracaoAsync(
+        string codigo,
+        List<ItemCupomDemonstracaoDto> itens);}

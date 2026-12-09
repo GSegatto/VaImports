@@ -1,5 +1,5 @@
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 import carrinhoService, {
@@ -74,6 +74,10 @@ export const useCarrinhoStore = defineStore(
   () => {
     const authStore = useAuthStore()
 
+    function usarCarrinhoTemporario() {
+      return !authStore.autenticado || authStore.demonstracao
+    }
+
     const carrinho = ref<Carrinho | null>(
       authStore.autenticado
         ? null
@@ -82,6 +86,24 @@ export const useCarrinhoStore = defineStore(
 
     const carregando = ref(false)
     const erro = ref<string | null>(null)
+
+    watch(
+      () => authStore.demonstracao,
+      (demonstracao, demonstracaoAnterior) => {
+        if (demonstracao && !demonstracaoAnterior) {
+          // A demonstração sempre começa com um carrinho independente.
+          carrinho.value = criarCarrinhoVazio()
+          return
+        }
+
+        if (!demonstracao && demonstracaoAnterior) {
+          // Ao sair da demonstração, recupera o contexto correto.
+          carrinho.value = authStore.autenticado
+            ? null
+            : carregarCarrinhoVisitante()
+        }
+      }
+    )
 
     const itens = computed(() =>
       carrinho.value?.itens ?? []
@@ -107,11 +129,21 @@ export const useCarrinhoStore = defineStore(
         carrinho.value.itens
       )
 
-      salvarCarrinhoVisitante(carrinho.value)
+      if (!authStore.demonstracao) {
+        salvarCarrinhoVisitante(carrinho.value)
+      }
     }
 
     async function carregarCarrinho() {
       erro.value = null
+
+      if (authStore.demonstracao) {
+        if (!carrinho.value) {
+          carrinho.value = criarCarrinhoVazio()
+        }
+
+        return
+      }
 
       if (!authStore.autenticado) {
         carrinho.value = carregarCarrinhoVisitante()
@@ -205,7 +237,7 @@ export const useCarrinhoStore = defineStore(
           return false
         }
 
-        if (authStore.autenticado) {
+        if (authStore.autenticado && !authStore.demonstracao) {
           carrinho.value =
             await carrinhoService.adicionarItem({
               produtoId,
@@ -280,7 +312,7 @@ export const useCarrinhoStore = defineStore(
       erro.value = null
 
       try {
-        if (!authStore.autenticado) {
+        if (usarCarrinhoTemporario()) {
           if (!carrinho.value) {
             return false
           }
@@ -336,7 +368,7 @@ export const useCarrinhoStore = defineStore(
       erro.value = null
 
       try {
-        if (!authStore.autenticado) {
+        if (usarCarrinhoTemporario()) {
           if (!carrinho.value) {
             return false
           }
@@ -426,7 +458,7 @@ export const useCarrinhoStore = defineStore(
     }
 
     async function migrarCarrinhoVisitante() {
-      if (!authStore.autenticado) {
+      if (!authStore.autenticado || authStore.demonstracao) {
         return false
       }
 
@@ -586,6 +618,11 @@ export const useCarrinhoStore = defineStore(
       return quantidadeRestaurada
     }
     function limparCarrinhoVisitante() {
+      if (authStore.demonstracao) {
+        carrinho.value = criarCarrinhoVazio()
+        return
+      }
+
       localStorage.removeItem(
         CHAVE_CARRINHO_VISITANTE
       )

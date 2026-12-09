@@ -15,6 +15,8 @@ import pedidoService, {
 
 import { useModalStore } from '../stores/modalStore'
 import { useCarrinhoStore } from '../stores/carrinhoStore'
+import { useAuthStore } from '../stores/authStore'
+import { useDemonstracaoStore } from '../stores/demonstracaoStore'
 
 import pagamentoService, {
   type Pagamento,
@@ -24,6 +26,8 @@ const route = useRoute()
 const router = useRouter()
 const modalStore = useModalStore()
 const carrinhoStore = useCarrinhoStore()
+const authStore = useAuthStore()
+const demonstracaoStore = useDemonstracaoStore()
 
 const pedido = ref<Pedido | null>(null)
 const pagamento = ref<Pagamento | null>(null)
@@ -55,9 +59,15 @@ const pedidoPendente = computed(
 const pedidoId = computed(() => {
   const valor = Number(route.query.pedidoId)
 
-  return Number.isInteger(valor) && valor > 0
-    ? valor
-    : null
+  if (!Number.isInteger(valor) || valor === 0) {
+    return null
+  }
+
+  if (authStore.demonstracao) {
+    return valor < 0 ? valor : null
+  }
+
+  return valor > 0 ? valor : null
 })
 
 function formatarMoeda(valor: number) {
@@ -92,7 +102,7 @@ function irParaCatalogo() {
 async function cancelarPedido() {
   const id = pedidoId.value
 
-  if (!id || !pedidoPendente.value || cancelandoPedido.value) return
+  if (authStore.demonstracao || !id || !pedidoPendente.value || cancelandoPedido.value) return
 
   const confirmado = await modalStore.confirmar(
     'Deseja realmente cancelar este pedido? Essa ação não poderá ser desfeita.',
@@ -197,6 +207,40 @@ async function simularConfirmacao() {
   mensagemPagamento.value = ''
 
   try {
+    if (authStore.demonstracao) {
+      if (!pedido.value || !pagamento.value) {
+        throw new Error('Pedido demonstrativo não encontrado.')
+      }
+
+      const agora = new Date().toISOString()
+
+      const pedidoAtualizado: Pedido = {
+        ...pedido.value,
+        status: 'Pago',
+        dataModificacao: agora,
+      }
+
+      const pagamentoAtualizado: Pagamento = {
+        ...pagamento.value,
+        status: 'Aprovado',
+        codigoTransacao: `DEMO-APROVADO-${Math.abs(id)}`,
+        dataModificacao: agora,
+      }
+
+      pedido.value = pedidoAtualizado
+      pagamento.value = pagamentoAtualizado
+
+      demonstracaoStore.definirPedido(pedidoAtualizado)
+      demonstracaoStore.definirPagamento(pagamentoAtualizado)
+
+      qrCodeDataUrl.value = ''
+
+      mensagemPagamento.value =
+        'Simulação concluída! O pagamento foi aprovado apenas nesta demonstração. Nenhum pedido ou estoque foi alterado no banco de dados.'
+
+      return
+    }
+
     const pagamentoAtualizado =
       await pagamentoService.simularConfirmacao(id)
 
@@ -209,6 +253,7 @@ async function simularConfirmacao() {
     if (pagamentoAtualizado.status.toLowerCase() === 'cancelado') {
       mensagemPagamento.value =
         'O estoque mudou enquanto seu pedido aguardava pagamento. Por segurança, o pedido foi cancelado e o pagamento não foi aprovado. Nenhuma unidade foi descontada do estoque.'
+
       qrCodeDataUrl.value = ''
     } else {
       mensagemPagamento.value =
@@ -241,6 +286,63 @@ onMounted(async () => {
     )
 
     router.push('/')
+    return
+  }
+
+  if (authStore.demonstracao) {
+    try {
+      const pedidoDemo = demonstracaoStore.pedido
+      const pagamentoDemo = demonstracaoStore.pagamento
+
+      if (
+        !pedidoDemo ||
+        !pagamentoDemo ||
+        pedidoDemo.id !== id ||
+        pagamentoDemo.pedidoId !== id
+      ) {
+        modalStore.alerta(
+          'Os dados temporários desta demonstração não estão mais disponíveis. Faça uma nova compra para continuar.',
+          'aviso',
+          'Demonstração encerrada'
+        )
+
+        router.replace('/catalogo')
+        return
+      }
+
+      pedido.value = pedidoDemo
+      pagamento.value = pagamentoDemo
+
+      if (
+        pagamentoDemo.pixCopiaECola &&
+        pagamentoDemo.status.toLowerCase() !== 'aprovado' &&
+        pagamentoDemo.status.toLowerCase() !== 'cancelado' &&
+        pedidoDemo.status.toLowerCase() !== 'cancelado'
+      ) {
+        qrCodeDataUrl.value = await QRCode.toDataURL(
+          pagamentoDemo.pixCopiaECola,
+          {
+            width: 260,
+            margin: 2,
+            errorCorrectionLevel: 'M',
+          }
+        )
+      }
+    } catch (error) {
+      console.error(
+        'Erro ao carregar pedido demonstrativo:',
+        error
+      )
+
+      modalStore.alerta(
+        'Não foi possível carregar os dados temporários da demonstração.',
+        'erro',
+        'Erro ao carregar pedido'
+      )
+    } finally {
+      carregando.value = false
+    }
+
     return
   }
 
@@ -315,6 +417,17 @@ onMounted(async () => {
       <div
         v-else-if="pedido && pagamento"
       >
+        <div
+          v-if="authStore.demonstracao"
+          class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900"
+        >
+          <p class="font-bold">Compra demonstrativa</p>
+          <p class="mt-1">
+            Esta compra é fictícia. O pedido e o pagamento existem somente
+            durante esta sessão e não foram gravados no banco de dados.
+            Nenhuma cobrança ou alteração de estoque foi realizada.
+          </p>
+        </div>
         <!-- Cabeçalho -->
         <section
           class="rounded-3xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm sm:px-10"
@@ -785,7 +898,7 @@ onMounted(async () => {
               </div>
 
               <button
-                v-if="pedidoPendente"
+                v-if="pedidoPendente && !authStore.demonstracao"
                 type="button"
                 class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-5 py-3.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                 :disabled="cancelandoPedido"
@@ -820,6 +933,7 @@ onMounted(async () => {
               </button>
 
               <button
+                v-if="!authStore.demonstracao"
                 type="button"
                 class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                 @click="verPedidos"

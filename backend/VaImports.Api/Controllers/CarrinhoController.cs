@@ -43,6 +43,7 @@ public class CarrinhoController : ControllerBase
     }
 
     // POST: api/Carrinho/itens
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPost("itens")]
     public async Task<IActionResult> AdicionarItem(
         [FromBody] AdicionarItemCarrinhoRequestDto dto)
@@ -75,6 +76,7 @@ public class CarrinhoController : ControllerBase
     }
 
     // PUT: api/Carrinho/itens/{itemId}
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPut("itens/{itemId:int}")]
     public async Task<IActionResult> AtualizarQuantidade(
         int itemId,
@@ -118,6 +120,7 @@ public class CarrinhoController : ControllerBase
     }
 
     // DELETE: api/Carrinho/itens/{itemId}
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpDelete("itens/{itemId:int}")]
     public async Task<IActionResult> RemoverItem(int itemId)
     {

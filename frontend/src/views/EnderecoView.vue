@@ -3,17 +3,22 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import AppHeader from '../components/AppHeader.vue'
+import { useAuthStore } from '../stores/authStore'
+import { useDemonstracaoStore } from '../stores/demonstracaoStore'
 import { useModalStore } from '../stores/modalStore'
 import {
   useEnderecoStore,
 } from '../stores/enderecoStore'
 import type {
+  Endereco,
   EnderecoRequest,
 } from '../services/enderecoService'
 
 const router = useRouter()
 const enderecoStore = useEnderecoStore()
 const modalStore = useModalStore()
+const authStore = useAuthStore()
+const demonstracaoStore = useDemonstracaoStore()
 
 const modoFormulario = ref(false)
 const enderecoEditandoId = ref<number | null>(null)
@@ -38,25 +43,35 @@ const editando = computed(
   () => enderecoEditandoId.value !== null
 )
 
+const enderecosExibidos = computed<Endereco[]>(() =>
+  authStore.demonstracao
+    ? (demonstracaoStore.endereco ? [demonstracaoStore.endereco] : [])
+    : enderecoStore.enderecos
+)
+
 const enderecoSelecionado = computed(() =>
-  enderecoStore.enderecos.find(
-    endereco =>
-      endereco.id === enderecoSelecionadoId.value
-  ) ?? null
+  authStore.demonstracao
+    ? demonstracaoStore.endereco
+    : enderecoStore.enderecos.find(
+        endereco => endereco.id === enderecoSelecionadoId.value
+      ) ?? null
 )
 
 onMounted(async () => {
-  const enderecoSalvo =
-    localStorage.getItem(
-      'vaimports_endereco_checkout'
-    )
+  if (authStore.demonstracao) {
+    if (demonstracaoStore.endereco) {
+      enderecoSelecionadoId.value = demonstracaoStore.endereco.id
+    } else {
+      modoFormulario.value = true
+    }
+    return
+  }
+
+  const enderecoSalvo = localStorage.getItem('vaimports_endereco_checkout')
 
   if (enderecoSalvo) {
     const id = Number(enderecoSalvo)
-
-    if (!Number.isNaN(id)) {
-      enderecoSelecionadoId.value = id
-    }
+    if (!Number.isNaN(id)) enderecoSelecionadoId.value = id
   }
 
   await enderecoStore.carregarEnderecos()
@@ -64,25 +79,18 @@ onMounted(async () => {
   if (
     enderecoSelecionadoId.value &&
     !enderecoStore.enderecos.some(
-      endereco =>
-        endereco.id ===
-        enderecoSelecionadoId.value
+      endereco => endereco.id === enderecoSelecionadoId.value
     )
   ) {
     enderecoSelecionadoId.value = null
-
-    localStorage.removeItem(
-      'vaimports_endereco_checkout'
-    )
+    localStorage.removeItem('vaimports_endereco_checkout')
   }
 
   if (
     enderecoSelecionadoId.value === null &&
     enderecoStore.enderecos.length === 1
   ) {
-    selecionarEndereco(
-      enderecoStore.enderecos[0].id
-    )
+    selecionarEndereco(enderecoStore.enderecos[0].id)
   }
 })
 
@@ -182,16 +190,12 @@ function alterarCep(event: Event) {
   }
 }
 
-function selecionarEndereco(
-  enderecoId: number
-) {
-  enderecoSelecionadoId.value =
-    enderecoId
+function selecionarEndereco(enderecoId: number) {
+  enderecoSelecionadoId.value = enderecoId
 
-  localStorage.setItem(
-    'vaimports_endereco_checkout',
-    String(enderecoId)
-  )
+  if (!authStore.demonstracao) {
+    localStorage.setItem('vaimports_endereco_checkout', String(enderecoId))
+  }
 
   modalStore.alerta(
     'Endereço selecionado para esta compra.',
@@ -199,10 +203,7 @@ function selecionarEndereco(
     'Endereço selecionado'
   )
 
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth',
-  })
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 function continuarParaPagamento() {
@@ -224,11 +225,10 @@ function abrirFormularioNovo() {
     rua: '',
     numero: '',
     complemento: '',
-    principal:
-      enderecoStore.enderecos.length === 0,
+    principal: authStore.demonstracao || enderecoStore.enderecos.length === 0,
   }
 
-  enderecoStore.limparErro()
+  if (!authStore.demonstracao) enderecoStore.limparErro()
 
   modoFormulario.value = true
 }
@@ -236,10 +236,9 @@ function abrirFormularioNovo() {
 function editarEndereco(
   enderecoId: number
 ) {
-  const endereco =
-    enderecoStore.enderecos.find(
-      item => item.id === enderecoId
-    )
+  const endereco = enderecosExibidos.value.find(
+    item => item.id === enderecoId
+  )
 
   if (!endereco) {
     return
@@ -260,7 +259,7 @@ function editarEndereco(
     principal: endereco.principal,
   }
 
-  enderecoStore.limparErro()
+  if (!authStore.demonstracao) enderecoStore.limparErro()
   erroCep.value = ''
 
   modoFormulario.value = true
@@ -337,15 +336,22 @@ async function salvarEndereco() {
   let sucessoOperacao = false
   let enderecoIdSalvo: number | null = null
 
-  if (editando.value) {
-    enderecoIdSalvo =
-      enderecoEditandoId.value
+  if (authStore.demonstracao) {
+    demonstracaoStore.definirEndereco(dados)
+    enderecoIdSalvo = -1
+    sucessoOperacao = true
 
-    sucessoOperacao =
-      await enderecoStore.editarEndereco(
-        enderecoEditandoId.value!,
-        dados
-      )
+    modalStore.alerta(
+      'Endereço adicionado à demonstração. Nenhum dado foi salvo permanentemente.',
+      'sucesso',
+      'Endereço temporário'
+    )
+  } else if (editando.value) {
+    enderecoIdSalvo = enderecoEditandoId.value
+    sucessoOperacao = await enderecoStore.editarEndereco(
+      enderecoEditandoId.value!,
+      dados
+    )
 
     if (sucessoOperacao) {
       modalStore.alerta(
@@ -355,19 +361,13 @@ async function salvarEndereco() {
       )
     }
   } else {
-    sucessoOperacao =
-      await enderecoStore.adicionarEndereco(
-        dados
-      )
+    sucessoOperacao = await enderecoStore.adicionarEndereco(dados)
 
     if (sucessoOperacao) {
-      const ultimoEndereco =
-        enderecoStore.enderecos[
-          enderecoStore.enderecos.length - 1
-        ]
-
-      enderecoIdSalvo =
-        ultimoEndereco?.id ?? null
+      const ultimoEndereco = enderecoStore.enderecos[
+        enderecoStore.enderecos.length - 1
+      ]
+      enderecoIdSalvo = ultimoEndereco?.id ?? null
 
       modalStore.alerta(
         'Endereço cadastrado com sucesso.',
@@ -404,6 +404,18 @@ async function removerEndereco(
 
   if (!confirmar) return
 
+
+  if (authStore.demonstracao) {
+    demonstracaoStore.limparEndereco()
+    enderecoSelecionadoId.value = null
+    limparFormulario()
+    modalStore.alerta(
+      'Endereço temporário removido.',
+      'sucesso',
+      'Endereço removido'
+    )
+    return
+  }
 
   const removido = await enderecoStore.removerEndereco(enderecoId)
 
@@ -484,7 +496,7 @@ function voltarCarrinho() {
       >
         <!-- Mensagem de erro -->
         <div
-          v-if="enderecoStore.erro"
+          v-if="!authStore.demonstracao && enderecoStore.erro"
           class="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-700"
         >
           <i
@@ -830,10 +842,24 @@ function voltarCarrinho() {
           </button>
         </section>
 
+        <!-- Aviso do modo demonstracao -->
+        <div
+          v-if="authStore.demonstracao && !modoFormulario"
+          class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <div class="flex items-start gap-3">
+            <i class="bi bi-info-circle-fill mt-0.5 text-lg"></i>
+            <p>
+              Este e um endereco ficticio da demonstracao.
+              Os dados nao serao salvos permanentemente.
+            </p>
+          </div>
+        </div>
+
         <!-- Carregando -->
         <div
           v-if="
-            enderecoStore.carregando &&
+            !authStore.demonstracao && enderecoStore.carregando &&
             !modoFormulario
           "
           class="flex min-h-48 items-center justify-center rounded-2xl border border-gray-200 bg-white"
@@ -852,13 +878,13 @@ function voltarCarrinho() {
         <!-- Lista -->
         <section
           v-else-if="
-            enderecoStore.enderecos.length > 0 &&
+            enderecosExibidos.length > 0 &&
             !modoFormulario
           "
           class="grid grid-cols-1 gap-5 lg:grid-cols-2"
         >
           <article
-            v-for="endereco in enderecoStore.enderecos"
+            v-for="endereco in enderecosExibidos"
             :key="endereco.id"
             class="relative overflow-hidden rounded-2xl border bg-white p-5 shadow-sm transition"
             :class="
@@ -981,9 +1007,9 @@ function voltarCarrinho() {
         <!-- Vazio -->
         <section
           v-else-if="
-            enderecoStore.enderecos.length === 0 &&
+            enderecosExibidos.length === 0 &&
             !modoFormulario &&
-            !enderecoStore.carregando
+            (authStore.demonstracao || !enderecoStore.carregando)
           "
           class="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center"
         >
@@ -1022,7 +1048,7 @@ function voltarCarrinho() {
         <div
           v-if="
             !modoFormulario &&
-            enderecoStore.enderecos.length > 0
+            enderecosExibidos.length > 0
           "
           class="mt-8 flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
         >

@@ -119,6 +119,7 @@ public class PedidosController : ControllerBase
 
     // POST: api/Pedidos
     // Finaliza a compra utilizando o carrinho do cliente.
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPost]
     [Authorize(Roles = "Cliente")]
     public async Task<IActionResult> Criar(
@@ -151,6 +152,7 @@ public class PedidosController : ControllerBase
     // Obtém o cliente relacionado ao usuário autenticado.
     // DELETE: api/Pedidos/1
     // Permite ao cliente cancelar somente seus proprios pedidos pendentes.
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Cliente")]
     public async Task<IActionResult> Cancelar(int id)

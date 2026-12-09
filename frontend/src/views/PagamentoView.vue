@@ -18,14 +18,18 @@ import cupomService, {
   type ValidarCupomResponse,
 } from '../services/cupomService'
 
+import { useAuthStore } from '../stores/authStore'
 import { useEnderecoStore } from '../stores/enderecoStore'
 import { useModalStore } from '../stores/modalStore'
 import { useCarrinhoStore } from '../stores/carrinhoStore'
+import { useDemonstracaoStore } from '../stores/demonstracaoStore'
 
 const router = useRouter()
 
+const authStore = useAuthStore()
 const enderecoStore = useEnderecoStore()
 const carrinhoStore = useCarrinhoStore()
+const demonstracaoStore = useDemonstracaoStore()
 const modalStore = useModalStore()
 
 const pedido = ref<Pedido | null>(null)
@@ -55,7 +59,10 @@ const itensExibidos = computed(
 const cupomValidoParaCarrinho = computed(
   () =>
     cupomAplicado.value !== null &&
-    cupomAplicado.value.subtotal === carrinhoStore.total
+    (
+      authStore.demonstracao ||
+      cupomAplicado.value.subtotal === carrinhoStore.total
+    )
 )
 
 const subtotalAtual = computed(
@@ -127,6 +134,10 @@ function calcularFrete(estado?: string | null): number {
 }
 
 const enderecoSelecionado = computed(() => {
+  if (authStore.demonstracao) {
+    return demonstracaoStore.endereco
+  }
+
   if (!enderecoId.value) {
     return null
   }
@@ -209,8 +220,16 @@ async function aplicarCupom() {
   validandoCupom.value = true
 
   try {
-    const resultado =
-      await cupomService.validarParaCliente(codigo)
+    const resultado = authStore.demonstracao
+      ? await cupomService.validarParaDemonstracao(
+          codigo,
+          carrinhoStore.itens.map(item => ({
+            produtoId: item.produtoId,
+            varianteProdutoId: item.varianteProdutoId ?? null,
+            quantidade: item.quantidade,
+          }))
+        )
+      : await cupomService.validarParaCliente(codigo)
 
     cupomAplicado.value = resultado
     codigoCupom.value =
@@ -234,7 +253,7 @@ async function aplicarCupom() {
 }
 
 async function criarPedido() {
-  if (!enderecoId.value) {
+  if (!enderecoId.value || !enderecoSelecionado.value) {
     modalStore.alerta(
       'Selecione um endereço antes de continuar.',
       'aviso',
@@ -262,14 +281,60 @@ async function criarPedido() {
         ? codigoCupom.value.trim()
         : ''
 
-    const novoPedido =
-      await pedidoService.criar({
-        enderecoId: enderecoId.value,
-        codigoCupom:
-          codigo.length > 0
-            ? codigo
-            : null,
-      })
+    if (authStore.demonstracao) {
+      const endereco = demonstracaoStore.endereco
+
+      if (!endereco) {
+        throw new Error('Endereço temporário não encontrado.')
+      }
+
+      const agora = new Date().toISOString()
+      const pedidoId = -Date.now()
+
+      const novoPedido: Pedido = {
+        id: pedidoId,
+        clienteId: 0,
+        codigoCupom: codigo.length > 0 ? codigo : null,
+        cep: endereco.cep,
+        estado: endereco.estado,
+        cidade: endereco.cidade,
+        bairro: endereco.bairro,
+        rua: endereco.rua,
+        numero: endereco.numero,
+        complemento: endereco.complemento,
+        itens: carrinhoStore.itens.map(item => ({
+          id: item.id,
+          produtoId: item.produtoId,
+          varianteProdutoId: item.varianteProdutoId ?? null,
+          nomeVariante: item.nomeVariante ?? null,
+          nomeProduto: item.nomeProduto,
+          imagemUrl: item.imagemUrl,
+          quantidade: item.quantidade,
+          precoUnitario: item.precoUnitario,
+          subtotal: item.subtotal,
+        })),
+        subtotal: subtotalAtual.value,
+        desconto: descontoAtual.value,
+        frete: freteAtual.value,
+        total: totalAtual.value,
+        status: 'Pendente',
+        dataCriacao: agora,
+        dataModificacao: null,
+      }
+
+      demonstracaoStore.definirPedido(novoPedido)
+      pedido.value = novoPedido
+
+      return
+    }
+
+    const novoPedido = await pedidoService.criar({
+      enderecoId: enderecoId.value,
+      codigoCupom:
+        codigo.length > 0
+          ? codigo
+          : null,
+    })
 
     pedido.value = novoPedido
   } catch (error: any) {
@@ -280,6 +345,7 @@ async function criarPedido() {
 
     modalStore.alerta(
       error?.response?.data?.mensagem ||
+        error?.message ||
         'Não foi possível criar o pedido. Verifique o endereço, o carrinho, o estoque e o cupom informado.',
       'erro',
       'Erro ao criar pedido'
@@ -300,6 +366,38 @@ async function finalizarPagamento() {
   processando.value = true
 
   try {
+    if (authStore.demonstracao) {
+      const agora = new Date().toISOString()
+
+      const pagamentoDemonstrativo = {
+        id: Math.abs(pedido.value.id),
+        pedidoId: pedido.value.id,
+        metodo: 'Pix',
+        valor: pedido.value.total,
+        status: 'Pendente',
+        codigoTransacao: `DEMO-${Math.abs(pedido.value.id)}`,
+        pixCopiaECola:
+          `VAIMPORTS-DEMO|PEDIDO-${Math.abs(pedido.value.id)}|VALOR-${pedido.value.total.toFixed(2)}`,
+        dataCriacao: agora,
+        dataModificacao: null,
+      }
+
+      demonstracaoStore.definirPagamento(
+        pagamentoDemonstrativo
+      )
+
+      carrinhoStore.limparCarrinhoVisitante()
+
+      await router.push({
+        path: '/pedido-confirmado',
+        query: {
+          pedidoId: pedido.value.id.toString(),
+        },
+      })
+
+      return
+    }
+
     await pagamentoService.criar(
       pedido.value.id,
       {
@@ -339,6 +437,38 @@ async function finalizarPagamento() {
   }
 }
 onMounted(async () => {
+  if (authStore.demonstracao) {
+    try {
+      await carrinhoStore.carregarCarrinho()
+
+      const endereco = demonstracaoStore.endereco
+
+      if (!endereco || carrinhoStore.itens.length === 0) {
+        router.replace(
+          !endereco ? '/enderecos' : '/carrinho'
+        )
+        return
+      }
+
+      enderecoId.value = endereco.id
+    } catch (error) {
+      console.error(
+        'Erro ao carregar dados da demonstração:',
+        error
+      )
+
+      modalStore.alerta(
+        'Não foi possível carregar os dados da compra demonstrativa.',
+        'erro',
+        'Erro ao carregar pagamento'
+      )
+    } finally {
+      carregando.value = false
+    }
+
+    return
+  }
+
   const enderecoSalvo =
     localStorage.getItem(
       'vaimports_endereco_checkout'

@@ -72,6 +72,7 @@ public class EnderecosController : ControllerBase
     }
 
     // POST: api/Enderecos
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPost]
     public async Task<IActionResult> Criar(
         [FromBody] EnderecoRequestDto dto)
@@ -97,6 +98,7 @@ public class EnderecosController : ControllerBase
     }
 
     // PUT: api/Enderecos/{enderecoId}
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpPut("{enderecoId:int}")]
     public async Task<IActionResult> Atualizar(
         int enderecoId,
@@ -129,6 +131,7 @@ public class EnderecosController : ControllerBase
     }
 
     // DELETE: api/Enderecos/{enderecoId}
+    [Authorize(Policy = "NaoDemonstracao")]
     [HttpDelete("{enderecoId:int}")]
     public async Task<IActionResult> Remover(int enderecoId)
     {

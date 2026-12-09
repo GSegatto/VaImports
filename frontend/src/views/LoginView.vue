@@ -30,6 +30,31 @@ onMounted(() => {
 const email = ref('')
 const senha = ref('')
 
+async function acessarDemonstracao() {
+  const sucesso = await authStore.acessarDemonstracao()
+
+  if (!sucesso) {
+    modalStore.alerta(
+      authStore.erro || 'Não foi possível iniciar a demonstração.',
+      'erro',
+      'Demonstração indisponível'
+    )
+
+    authStore.erro = ''
+    return
+  }
+
+  const destino = route.query.redirect
+
+  const rotaDestino =
+    typeof destino === 'string' &&
+    destino.startsWith('/') &&
+    !destino.startsWith('//')
+      ? destino
+      : '/'
+
+  await router.push(rotaDestino)
+}
 async function entrar() {
   if (!email.value || !senha.value) {
     authStore.erro = 'Preencha o e-mail e a senha.'
@@ -52,7 +77,7 @@ async function entrar() {
   }
 
   if (sucesso) {
-    if (!authStore.administrador) {
+    if (!authStore.administrador && !authStore.demonstracao) {
       const carrinhoTransferido =
         await carrinhoStore.migrarCarrinhoVisitante()
 
@@ -168,6 +193,33 @@ return
               }}
             </button>
           </form>
+
+          <div class="mt-6">
+            <div class="relative flex items-center">
+              <div class="flex-1 border-t border-slate-200"></div>
+              <span class="px-3 text-xs font-medium text-slate-400">
+                OU
+              </span>
+              <div class="flex-1 border-t border-slate-200"></div>
+            </div>
+
+            <button
+              type="button"
+              :disabled="authStore.carregando"
+              class="mt-6 w-full rounded-xl border-2 border-[#045322] bg-white px-5 py-3.5 text-sm font-bold text-[#045322] transition hover:bg-[#E6F2E9] disabled:cursor-not-allowed disabled:opacity-60"
+              @click="acessarDemonstracao"
+            >
+              {{
+                authStore.carregando
+                  ? 'Preparando demonstração...'
+                  : 'Acessar demonstração'
+              }}
+            </button>
+
+            <p class="mt-3 text-center text-xs leading-relaxed text-slate-500">
+              Explore a loja com uma conta de visitante. Os dados são temporários e nenhuma compra ou cobrança real será realizada.
+            </p>
+          </div>
 
           <div
             class="mt-8 border-t border-slate-100 pt-6 text-center"

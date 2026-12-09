@@ -22,6 +22,32 @@ public class ValidacaoCuponsController : ControllerBase
         _clienteService = clienteService;
     }
 
+    [HttpPost("validar-demonstracao")]
+    public async Task<IActionResult> ValidarDemonstracao(
+        [FromBody] ValidarCupomDemonstracaoRequestDto dto)
+    {
+        if (!User.HasClaim("demonstracao", "true"))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var resultado =
+                await _cupomService.ValidarParaDemonstracaoAsync(
+                    dto.Codigo,
+                    dto.Itens);
+
+            return Ok(resultado);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new
+            {
+                mensagem = ex.Message
+            });
+        }
+    }
     [HttpPost("validar")]
     public async Task<IActionResult> Validar(
         [FromBody] ValidarCupomRequestDto dto)

@@ -77,6 +77,49 @@ public class AutenticacaoController : ControllerBase
         return Ok(resultado.Resposta);
     }
 
+    [HttpPost("acessar-demonstracao")]
+    [EnableRateLimiting("demo-login")]
+    public async Task<IActionResult> AcessarDemonstracao()
+    {
+        if (!OrigemPermitida())
+        {
+            return Forbid();
+        }
+
+        var email = _configuration["DemoAccount:Email"];
+        var senha = _configuration["DemoAccount:Password"];
+
+        if (
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(senha)
+        )
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new { mensagem = "A demonstração não está configurada." }
+            );
+        }
+
+        var resultado = await _autenticacaoService.LoginAsync(
+            new LoginRequestDto
+            {
+                Email = email,
+                Senha = senha
+            }
+        );
+
+        if (resultado == null)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new { mensagem = "Não foi possível iniciar a demonstração." }
+            );
+        }
+
+        DefinirCookieRefresh(resultado.RefreshToken);
+
+        return Ok(resultado.Resposta);
+    }
     [HttpPost("refresh")]
     [EnableRateLimiting("refresh")]
     public async Task<IActionResult> Refresh()

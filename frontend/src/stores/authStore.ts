@@ -18,10 +18,12 @@ interface UsuarioAutenticado {
   email: string
   expiracao: string
   administrador: boolean
+  demonstracao: boolean
 }
 
 interface PayloadJwt {
   exp?: number
+  demonstracao?: string | boolean
   role?: string | string[]
   'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'?: string | string[]
 }
@@ -99,6 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
     jwt: string
   ): UsuarioAutenticado | null {
     const role = obterRoleDoToken(jwt)
+    const payload = obterPayloadDoToken(jwt)
 
     const usuarioSalvo =
       localStorage.getItem(USUARIO_KEY)
@@ -118,6 +121,9 @@ export const useAuthStore = defineStore('auth', () => {
         ...usuarioAtual,
         administrador:
           role === 'Administrador',
+        demonstracao:
+          payload?.demonstracao === 'true' ||
+          payload?.demonstracao === true,
       }
     } catch {
       return null
@@ -148,6 +154,9 @@ export const useAuthStore = defineStore('auth', () => {
           email: usuarioAtual.email ?? '',
           expiracao: usuarioAtual.expiracao ?? '',
           administrador: role === 'Administrador',
+          demonstracao:
+            obterPayloadDoToken(tokenSalvo)?.demonstracao === 'true' ||
+            obterPayloadDoToken(tokenSalvo)?.demonstracao === true,
         }
       }
 
@@ -156,6 +165,7 @@ export const useAuthStore = defineStore('auth', () => {
         email: usuarioAtual.email ?? '',
         expiracao: usuarioAtual.expiracao ?? '',
         administrador: usuarioAtual.administrador === true,
+        demonstracao: false,
       }
     } catch {
       localStorage.removeItem(USUARIO_KEY)
@@ -232,6 +242,10 @@ export const useAuthStore = defineStore('auth', () => {
     () => usuario.value?.administrador === true
   )
 
+  const demonstracao = computed(
+    () => usuario.value?.demonstracao === true
+  )
+
   async function login(dados: LoginRequest) {
     carregando.value = true
     erro.value = null
@@ -259,6 +273,7 @@ export const useAuthStore = defineStore('auth', () => {
       usuario.value = usuarioAtual ?? {
         ...usuarioBase,
         administrador: false,
+        demonstracao: false,
       }
 
       agendarExpiracao(resposta.token)
@@ -277,6 +292,48 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function acessarDemonstracao() {
+    carregando.value = true
+    erro.value = null
+
+    try {
+      const resposta = await authService.acessarDemonstracao()
+
+      token.value = resposta.token
+
+      const usuarioBase = {
+        nome: resposta.nome,
+        email: resposta.email,
+        expiracao: resposta.expiracao,
+      }
+
+      localStorage.setItem(TOKEN_KEY, resposta.token)
+      localStorage.setItem(
+        USUARIO_KEY,
+        JSON.stringify(usuarioBase)
+      )
+
+      usuario.value = usuarioDoToken(resposta.token) ?? {
+        ...usuarioBase,
+        administrador: false,
+        demonstracao: true,
+      }
+
+      agendarExpiracao(resposta.token)
+
+      return true
+    } catch (error: any) {
+      console.error('Erro ao acessar demonstração:', error)
+
+      erro.value =
+        error?.response?.data?.mensagem ??
+        'Não foi possível iniciar a demonstração.'
+
+      return false
+    } finally {
+      carregando.value = false
+    }
+  }
   async function cadastrar(dados: CadastroRequest) {
     carregando.value = true
     erro.value = null
@@ -335,7 +392,9 @@ export const useAuthStore = defineStore('auth', () => {
     erro,
     autenticado,
     administrador,
+    demonstracao,
     login,
+    acessarDemonstracao,
     cadastrar,
     logout,
     verificarSessao,

@@ -32,3 +32,6 @@ appsettings.*.json
 *.backup*
 /cls
 frontend/src/views/AdminProdutosView.antes-correcao.vue
+
+# Backups locais do projeto
+*.bak*

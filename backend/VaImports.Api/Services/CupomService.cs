@@ -8,13 +8,16 @@ public class CupomService : ICupomService
 {
     private readonly ICupomRepository _cupomRepository;
     private readonly ICarrinhoService _carrinhoService;
+    private readonly IProdutoService _produtoService;
 
     public CupomService(
         ICupomRepository cupomRepository,
-        ICarrinhoService carrinhoService)
+        ICarrinhoService carrinhoService,
+        IProdutoService produtoService)
     {
         _cupomRepository = cupomRepository;
         _carrinhoService = carrinhoService;
+        _produtoService = produtoService;
     }
 
     public async Task<List<CupomResponseDto>> ListarAsync()
@@ -131,14 +134,6 @@ public class CupomService : ICupomService
         int clienteId,
         string codigo)
     {
-        if (string.IsNullOrWhiteSpace(codigo))
-        {
-            throw new InvalidOperationException(
-                "Informe o código do cupom.");
-        }
-
-        codigo = codigo.Trim().ToUpperInvariant();
-
         var carrinho = await _carrinhoService.ObterAsync(clienteId);
 
         if (carrinho.Itens.Count == 0)
@@ -147,7 +142,133 @@ public class CupomService : ICupomService
                 "Adicione produtos ao carrinho antes de aplicar um cupom.");
         }
 
-        var subtotal = carrinho.Total;
+        return await ValidarCupomComSubtotalAsync(
+            codigo,
+            carrinho.Total);
+    }
+
+    public async Task<ValidarCupomResponseDto> ValidarParaDemonstracaoAsync(
+        string codigo,
+        List<ItemCupomDemonstracaoDto> itens)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new InvalidOperationException(
+                "Informe o código do cupom.");
+        }
+
+        if (itens is null || itens.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "Adicione produtos ao carrinho antes de aplicar um cupom.");
+        }
+
+        if (itens.Count > 50)
+        {
+            throw new InvalidOperationException(
+                "O carrinho demonstrativo ultrapassou o limite de itens.");
+        }
+
+        decimal subtotal = 0;
+        var estoqueConsumido = new Dictionary<string, int>();
+
+        foreach (var item in itens)
+        {
+            if (item.ProdutoId <= 0 || item.Quantidade <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Existem itens inválidos no carrinho.");
+            }
+
+            var produto = await _produtoService.ObterPorIdAsync(
+                item.ProdutoId);
+
+            if (produto is null || !produto.Ativo)
+            {
+                throw new InvalidOperationException(
+                    "Um dos produtos do carrinho não está disponível.");
+            }
+
+            decimal precoUnitario;
+            int estoqueDisponivel;
+            string chaveEstoque;
+
+            var variantesAtivas = produto.Variantes
+                .Where(v => v.Ativo)
+                .ToList();
+
+            if (item.VarianteProdutoId.HasValue)
+            {
+                var variante = variantesAtivas.FirstOrDefault(
+                    v => v.Id == item.VarianteProdutoId.Value);
+
+                if (variante is null)
+                {
+                    throw new InvalidOperationException(
+                        $"A variante selecionada do produto '{produto.Nome}' não está disponível.");
+                }
+
+                precoUnitario = variante.Preco;
+                estoqueDisponivel = variante.Estoque;
+                chaveEstoque = $"V:{variante.Id}";
+            }
+            else
+            {
+                if (variantesAtivas.Count > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Selecione uma variante para o produto '{produto.Nome}'.");
+                }
+
+                precoUnitario = produto.Preco;
+                estoqueDisponivel = produto.Estoque;
+                chaveEstoque = $"P:{produto.Id}";
+            }
+
+            estoqueConsumido.TryGetValue(
+                chaveEstoque,
+                out var quantidadeJaUtilizada);
+
+            var quantidadeTotal =
+                quantidadeJaUtilizada + item.Quantidade;
+
+            if (quantidadeTotal > estoqueDisponivel)
+            {
+                throw new InvalidOperationException(
+                    $"Estoque insuficiente para o produto '{produto.Nome}'.");
+            }
+
+            estoqueConsumido[chaveEstoque] = quantidadeTotal;
+            subtotal += precoUnitario * item.Quantidade;
+        }
+
+        subtotal = Math.Round(
+            subtotal,
+            2,
+            MidpointRounding.AwayFromZero);
+
+        return await ValidarCupomComSubtotalAsync(
+            codigo,
+            subtotal);
+    }
+
+    private async Task<ValidarCupomResponseDto> ValidarCupomComSubtotalAsync(
+        string codigo,
+        decimal subtotal)
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            throw new InvalidOperationException(
+                "Informe o código do cupom.");
+        }
+
+        codigo = codigo.Trim().ToUpperInvariant();
+
+        if (subtotal <= 0)
+        {
+            throw new InvalidOperationException(
+                "O subtotal do carrinho deve ser maior que zero.");
+        }
 
         var cupom = await _cupomRepository.ObterPorCodigoAsync(codigo);
 
@@ -227,7 +348,6 @@ public class CupomService : ICupomService
             Mensagem = "Cupom aplicado com sucesso!"
         };
     }
-
     private static void ValidarDados(CriarCupomRequestDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Codigo))
